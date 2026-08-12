@@ -1,0 +1,8 @@
+node_modules/
+.expo/
+dist/
+.env
+*.log
+backend/node_modules/
+backend/lib/
+serviceAccountKey.json
