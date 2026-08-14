@@ -1,10 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, TextInput, Pressable, FlatList, StyleSheet, Alert } from 'react-native';
+import { View, Text, FlatList, StyleSheet, Alert } from 'react-native';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import supabase from '../../config/supabase';
 import { addTrustedContact, toggleAutoShare, removeTrustedContact } from '../../services/contactService';
 import ContactCard from '../../components/ContactCard';
+import Input from '../../components/ui/Input';
+import Button from '../../components/ui/Button';
+import Card from '../../components/ui/Card';
+import ScreenHeader from '../../components/ui/ScreenHeader';
+import EmptyState from '../../components/ui/EmptyState';
 import { TrustedContact } from '../../types/contact';
+import { isValidPhone } from '../../utils/validators';
+import { colors, spacing, typography } from '../../theme';
 
 function toTrustedContact(row: Record<string, unknown>): TrustedContact {
   return {
@@ -18,11 +25,14 @@ function toTrustedContact(row: Record<string, unknown>): TrustedContact {
   };
 }
 
-export default function TrustedContactsScreen() {
+const MAX_CONTACTS = 5;
+
+export default function TrustedContactsScreen({ navigation }: any) {
   const [contacts, setContacts] = useState<TrustedContact[]>([]);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [relationship, setRelationship] = useState('');
+  const [adding, setAdding] = useState(false);
 
   useEffect(() => {
     let channel: RealtimeChannel | null = null;
@@ -68,41 +78,67 @@ export default function TrustedContactsScreen() {
       Alert.alert('Missing info', 'Enter a name and phone number.');
       return;
     }
-    await addTrustedContact(name, phone, relationship || 'Contact');
-    setName('');
-    setPhone('');
-    setRelationship('');
+    if (!isValidPhone(phone)) {
+      Alert.alert('Invalid phone', 'Enter a valid phone number, e.g. +94771234567.');
+      return;
+    }
+    if (contacts.length >= MAX_CONTACTS) {
+      Alert.alert('Limit reached', `You can add up to ${MAX_CONTACTS} trusted contacts.`);
+      return;
+    }
+    setAdding(true);
+    try {
+      await addTrustedContact(name, phone, relationship || 'Contact');
+      setName('');
+      setPhone('');
+      setRelationship('');
+    } catch (err: any) {
+      Alert.alert('Could not add contact', err.message);
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  const handleRemove = (id: string, contactName: string) => {
+    Alert.alert('Remove contact?', `${contactName} will stop receiving your SOS and journey alerts.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => removeTrustedContact(id) },
+    ]);
   };
 
   return (
     <FlatList
       style={styles.container}
-      contentContainerStyle={{ padding: 20 }}
+      contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}
       data={contacts}
       keyExtractor={(item) => item.id}
       ListHeaderComponent={
-        <View style={styles.form}>
-          <Text style={styles.title}>Trusted Contacts</Text>
-          <TextInput style={styles.input} placeholder="Name" value={name} onChangeText={setName} />
-          <TextInput style={styles.input} placeholder="Phone (+94...)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-          <TextInput style={styles.input} placeholder="Relationship (e.g. Mom, Roommate)" value={relationship} onChangeText={setRelationship} />
-          <Pressable style={styles.addButton} onPress={handleAdd}>
-            <Text style={styles.addButtonText}>Add Contact</Text>
-          </Pressable>
+        <View style={{ marginBottom: spacing.xl }}>
+          <ScreenHeader title="Trusted Contacts" subtitle={`${contacts.length} of ${MAX_CONTACTS} added`} onBack={() => navigation.goBack()} />
+          <Card>
+            <Text style={styles.formTitle}>Add a contact</Text>
+            <Input placeholder="Name" value={name} onChangeText={setName} />
+            <Input placeholder="Phone (+94...)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+            <Input placeholder="Relationship (e.g. Mom, Roommate)" value={relationship} onChangeText={setRelationship} style={{ marginBottom: 0 }} />
+            <View style={{ marginTop: spacing.lg }}>
+              <Button label={adding ? 'Adding…' : 'Add Contact'} onPress={handleAdd} loading={adding} variant="dark" />
+            </View>
+          </Card>
         </View>
       }
       renderItem={({ item }) => (
-        <ContactCard contact={item} onToggleAutoShare={(v) => toggleAutoShare(item.id, v)} />
+        <ContactCard
+          contact={item}
+          onToggleAutoShare={(v) => toggleAutoShare(item.id, v)}
+          onRemove={() => handleRemove(item.id, item.name)}
+        />
       )}
+      ListEmptyComponent={<EmptyState icon="people-outline" title="No trusted contacts yet" body="Add the people you want notified during an SOS or a missed check-in." />}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'white' },
-  form: { marginBottom: 20, gap: 10 },
-  title: { fontSize: 20, fontWeight: '700', marginBottom: 10 },
-  input: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 12 },
-  addButton: { backgroundColor: '#0F172A', padding: 14, borderRadius: 8, alignItems: 'center' },
-  addButtonText: { color: 'white', fontWeight: '600' },
+  container: { flex: 1, backgroundColor: colors.bg },
+  formTitle: { ...typography.bodyStrong, marginBottom: spacing.lg },
 });

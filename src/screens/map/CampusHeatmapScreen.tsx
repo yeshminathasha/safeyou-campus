@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
 import MapView, { Circle } from 'react-native-maps';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import supabase from '../../config/supabase';
+import { colors, radius, shadow, spacing, typography } from '../../theme';
 
 type Zone = { id: string; centerLat: number; centerLng: number; radiusMeters: number; riskScore: number };
 
@@ -51,19 +53,59 @@ export default function CampusHeatmapScreen() {
   }, []);
 
   const colorFor = (score: number) =>
-    score > 66 ? 'rgba(220,38,38,0.35)' : score > 33 ? 'rgba(234,179,8,0.3)' : 'rgba(34,197,94,0.25)';
+    score > 66 ? 'rgba(220,38,38,0.35)' : score > 33 ? 'rgba(217,119,6,0.28)' : 'rgba(22,163,74,0.22)';
 
   return (
-    <MapView style={{ flex: 1 }} initialRegion={{ latitude: 6.9271, longitude: 79.8612, latitudeDelta: 0.02, longitudeDelta: 0.02 }}>
-      {zones.map(z => (
-        <Circle
-          key={z.id}
-          center={{ latitude: z.centerLat, longitude: z.centerLng }}
-          radius={z.radiusMeters}
-          fillColor={colorFor(z.riskScore)}
-          strokeColor="transparent"
-        />
-      ))}
-    </MapView>
+    <View style={{ flex: 1 }}>
+      <MapView style={{ flex: 1 }} initialRegion={{ latitude: 6.9271, longitude: 79.8612, latitudeDelta: 0.02, longitudeDelta: 0.02 }}>
+        {zones.map((z) => (
+          <Circle
+            key={z.id}
+            center={{ latitude: z.centerLat, longitude: z.centerLng }}
+            radius={z.radiusMeters}
+            fillColor={colorFor(z.riskScore)}
+            strokeColor="transparent"
+          />
+        ))}
+      </MapView>
+
+      <View style={styles.titleBar}>
+        <Text style={typography.h3}>Campus Heatmap</Text>
+        <Text style={typography.caption}>{zones.length} reported {zones.length === 1 ? 'zone' : 'zones'}</Text>
+      </View>
+
+      <View style={styles.legend}>
+        <LegendRow color="rgba(22,163,74,0.9)" label="Low risk" />
+        <LegendRow color="rgba(217,119,6,0.9)" label="Moderate" />
+        <LegendRow color="rgba(220,38,38,0.9)" label="High risk" />
+      </View>
+    </View>
   );
 }
+
+function LegendRow({ color, label }: { color: string; label: string }) {
+  return (
+    <View style={styles.legendRow}>
+      <View style={[styles.legendDot, { backgroundColor: color }]} />
+      <Text style={styles.legendText}>{label}</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  titleBar: {
+    position: 'absolute', top: 56, left: 20, right: 20,
+    backgroundColor: colors.white, borderRadius: radius.lg,
+    paddingVertical: spacing.md, paddingHorizontal: spacing.lg,
+    ...shadow.floating,
+  },
+  legend: {
+    position: 'absolute', bottom: 30, left: 20,
+    backgroundColor: colors.white, borderRadius: radius.lg,
+    padding: spacing.md, gap: 6,
+    ...shadow.floating,
+  },
+  legendRow: { flexDirection: 'row', alignItems: 'center' },
+  legendDot: { width: 9, height: 9, borderRadius: 5, marginRight: spacing.sm },
+  legendText: { fontSize: 12, fontWeight: '600', color: colors.ink600 },
+});

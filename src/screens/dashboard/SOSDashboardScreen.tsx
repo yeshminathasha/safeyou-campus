@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, Pressable, Linking } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import supabase from '../../config/supabase';
 import SOSButton from '../../components/SOSButton';
 import StatusBadge from '../../components/StatusBadge';
 import QuickActionGrid from '../../components/QuickActionGrid';
+import Card from '../../components/ui/Card';
 import { AppUser } from '../../types/user';
+import { colors, spacing, typography } from '../../theme';
 
 function toAppUser(row: Record<string, unknown>): AppUser {
   return {
@@ -27,6 +30,15 @@ function toAppUser(row: Record<string, unknown>): AppUser {
     hasOnboarded: Boolean(row.has_onboarded),
     pushToken: row.push_token ? String(row.push_token) : undefined,
   };
+}
+
+function timeAgo(iso: unknown): string {
+  if (!iso) return 'never';
+  const then = new Date(String(iso)).getTime();
+  const diffSec = Math.max(0, Math.floor((Date.now() - then) / 1000));
+  if (diffSec < 60) return 'just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  return `${Math.floor(diffSec / 3600)}h ago`;
 }
 
 export default function SOSDashboardScreen({ navigation }: any) {
@@ -61,34 +73,81 @@ export default function SOSDashboardScreen({ navigation }: any) {
     };
   }, []);
 
+  const firstName = profile?.fullName?.split(' ')[0] || 'there';
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: 20 }}>
+    <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
       <View style={styles.header}>
-        <Text style={styles.appName}>SafeYou-Campus</Text>
+        <View>
+          <Text style={styles.greeting}>Hi, {firstName} 👋</Text>
+          <Text style={typography.caption}>Last check-in {timeAgo(profile?.lastActiveAt)}</Text>
+        </View>
         {profile && <StatusBadge status={profile.currentStatus} />}
       </View>
 
-      <View style={styles.sosWrap}>
-        <SOSButton />
-      </View>
+      <Card style={styles.sosCard} elevated={false}>
+        <Text style={styles.sosCardTitle}>In danger right now?</Text>
+        <Text style={styles.sosCardBody}>Hold the button below. Your live location and an alert go straight to your trusted contacts and campus security.</Text>
+        <View style={styles.sosWrap}>
+          <SOSButton />
+        </View>
+      </Card>
 
       <Text style={styles.sectionTitle}>Quick Emergency Contacts</Text>
       <QuickActionGrid
         actions={[
-          { label: 'Campus Security', icon: 'shield-checkmark', onPress: () => {} },
-          { label: 'Local Police', icon: 'call', onPress: () => {} },
-          { label: 'Contacts', icon: 'people', onPress: () => navigation.navigate('TrustedContacts') },
-          { label: 'Hospital', icon: 'medkit', onPress: () => {} },
+          { label: 'Campus Security', icon: 'shield-checkmark', tint: colors.primaryDark, onPress: () => Linking.openURL('tel:+94112000000') },
+          { label: 'Local Police', icon: 'call', tint: colors.danger, onPress: () => Linking.openURL('tel:119') },
+          { label: 'Trusted Contacts', icon: 'people', tint: colors.warning, onPress: () => navigation.navigate('Settings', { screen: 'TrustedContacts' }) },
+          { label: 'Hospital', icon: 'medkit', tint: colors.success, onPress: () => Linking.openURL('tel:1990') },
         ]}
       />
+
+      <Text style={styles.sectionTitle}>Safety Tools</Text>
+      <View style={{ gap: spacing.sm }}>
+        <Pressable onPress={() => navigation.navigate('Tracking')}>
+          <Card style={styles.toolRow} elevated={false}>
+            <Ionicons name="navigate-circle-outline" size={22} color={colors.primaryDark} />
+            <View style={{ flex: 1, marginLeft: spacing.md }}>
+              <Text style={typography.bodyStrong}>Walk With Me</Text>
+              <Text style={typography.caption}>Share a live journey with a safety timer</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.ink300} />
+          </Card>
+        </Pressable>
+        <Pressable onPress={() => navigation.navigate('Reporting')}>
+          <Card style={styles.toolRow} elevated={false}>
+            <Ionicons name="alert-circle-outline" size={22} color={colors.warning} />
+            <View style={{ flex: 1, marginLeft: spacing.md }}>
+              <Text style={typography.bodyStrong}>Report an Incident</Text>
+              <Text style={typography.caption}>Anonymous or identified reporting</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.ink300} />
+          </Card>
+        </Pressable>
+        <Pressable onPress={() => navigation.navigate('Map')}>
+          <Card style={styles.toolRow} elevated={false}>
+            <Ionicons name="map-outline" size={22} color={colors.success} />
+            <View style={{ flex: 1, marginLeft: spacing.md }}>
+              <Text style={typography.bodyStrong}>Campus Heatmap</Text>
+              <Text style={typography.caption}>See recently reported risk zones</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.ink300} />
+          </Card>
+        </Pressable>
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'white' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
-  appName: { fontSize: 18, fontWeight: '700' },
-  sosWrap: { alignItems: 'center', marginBottom: 32 },
-  sectionTitle: { fontWeight: '600', fontSize: 13, color: '#64748B', marginBottom: 10, textTransform: 'uppercase' },
+  container: { flex: 1, backgroundColor: colors.bg },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: spacing.xl },
+  greeting: { ...typography.h1, marginBottom: 2 },
+  sosCard: { backgroundColor: colors.ink, alignItems: 'center', paddingVertical: spacing.xxl, marginBottom: spacing.xxl },
+  sosCardTitle: { color: colors.white, fontSize: 17, fontWeight: '800', marginBottom: 6 },
+  sosCardBody: { color: colors.ink300, fontSize: 13, textAlign: 'center', lineHeight: 19, marginBottom: spacing.xl, paddingHorizontal: spacing.md },
+  sosWrap: { alignItems: 'center' },
+  sectionTitle: { ...typography.overline, marginBottom: spacing.md, marginTop: spacing.xl },
+  toolRow: { flexDirection: 'row', alignItems: 'center' },
 });

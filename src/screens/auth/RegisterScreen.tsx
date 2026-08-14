@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
-import { View, TextInput, Text, Pressable, StyleSheet, Alert } from 'react-native';
+import { View, Text, Pressable, StyleSheet, Alert, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
 import { signUp } from '../../services/authService';
+import { isValidEmail, isStrongPassword } from '../../utils/validators';
+import Input from '../../components/ui/Input';
+import Button from '../../components/ui/Button';
+import ScreenHeader from '../../components/ui/ScreenHeader';
+import { colors, spacing } from '../../theme';
 
 export default function RegisterScreen({ navigation }: any) {
   const [fullName, setFullName] = useState('');
@@ -15,7 +20,11 @@ export default function RegisterScreen({ navigation }: any) {
       Alert.alert('Missing info', 'Please fill every field.');
       return;
     }
-    if (password.length < 8) {
+    if (!isValidEmail(email)) {
+      Alert.alert('Invalid email', 'Enter a valid email address.');
+      return;
+    }
+    if (!isStrongPassword(password)) {
       Alert.alert('Weak password', 'Use at least 8 characters.');
       return;
     }
@@ -35,28 +44,27 @@ export default function RegisterScreen({ navigation }: any) {
   };
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Create your account</Text>
-      <TextInput style={styles.input} placeholder="Full Name" value={fullName} onChangeText={setFullName} />
-      <TextInput style={styles.input} placeholder="Student ID" value={studentId} onChangeText={setStudentId} />
-      <TextInput style={styles.input} placeholder="University" value={university} onChangeText={setUniversity} />
-      <TextInput style={styles.input} placeholder="Student Email" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} />
-      <TextInput style={styles.input} placeholder="Password" secureTextEntry value={password} onChangeText={setPassword} />
-      <Pressable style={styles.button} onPress={handleRegister} disabled={loading}>
-        <Text style={styles.buttonText}>{loading ? 'Creating account...' : 'Register'}</Text>
-      </Pressable>
-      <Pressable onPress={() => navigation.navigate('Login')}>
-        <Text style={styles.link}>Already have an account? Log in</Text>
-      </Pressable>
-    </View>
+    <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.white }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+        <ScreenHeader title="Create your account" subtitle="Takes under a minute." onBack={() => navigation.goBack()} />
+
+        <Input label="Full Name" icon="person-outline" placeholder="Jane Perera" value={fullName} onChangeText={setFullName} />
+        <Input label="Student ID" icon="card-outline" placeholder="EG/2022/1234" value={studentId} onChangeText={setStudentId} />
+        <Input label="University" icon="school-outline" placeholder="University of Colombo" value={university} onChangeText={setUniversity} />
+        <Input label="Student Email" icon="mail-outline" placeholder="you@university.edu" autoCapitalize="none" keyboardType="email-address" value={email} onChangeText={setEmail} />
+        <Input label="Password" icon="lock-closed-outline" placeholder="At least 8 characters" secureTextEntry value={password} onChangeText={setPassword} />
+
+        <Button label={loading ? 'Creating account…' : 'Register'} onPress={handleRegister} loading={loading} variant="dark" />
+
+        <Pressable onPress={() => navigation.navigate('Login')} style={{ marginTop: spacing.xxl }}>
+          <Text style={styles.link}>Already have an account? <Text style={{ color: colors.primaryDark, fontWeight: '700' }}>Log in</Text></Text>
+        </Pressable>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, padding: 24, justifyContent: 'center', backgroundColor: 'white' },
-  title: { fontSize: 22, fontWeight: '700', marginBottom: 20 },
-  input: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 12, marginBottom: 12 },
-  button: { backgroundColor: '#0F172A', padding: 14, borderRadius: 8, alignItems: 'center', marginTop: 8 },
-  buttonText: { color: 'white', fontWeight: '600' },
-  link: { color: '#0F172A', textAlign: 'center', marginTop: 16 },
+  container: { flexGrow: 1, padding: spacing.xxl },
+  link: { textAlign: 'center', color: colors.ink500, fontSize: 14 },
 });

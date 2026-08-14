@@ -1,8 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, FlatList, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import supabase from '../../config/supabase';
-import { Incident } from '../../types/incident';
+import { Incident, IncidentStatus } from '../../types/incident';
+import ScreenHeader from '../../components/ui/ScreenHeader';
+import EmptyState from '../../components/ui/EmptyState';
+import { colors, radius, spacing, typography } from '../../theme';
 
 function toIncident(row: Record<string, unknown>): Incident {
   return {
@@ -18,7 +22,13 @@ function toIncident(row: Record<string, unknown>): Incident {
   };
 }
 
-export default function MyReportsScreen() {
+const STATUS_META: Record<IncidentStatus, { color: string; bg: string; icon: keyof typeof Ionicons.glyphMap }> = {
+  submitted: { color: colors.warning, bg: colors.warningLight, icon: 'time-outline' },
+  'under-review': { color: colors.primaryDark, bg: colors.primaryLight, icon: 'eye-outline' },
+  resolved: { color: colors.success, bg: colors.successLight, icon: 'checkmark-circle-outline' },
+};
+
+export default function MyReportsScreen({ navigation }: any) {
   const [reports, setReports] = useState<Incident[]>([]);
 
   useEffect(() => {
@@ -65,22 +75,38 @@ export default function MyReportsScreen() {
       style={styles.container}
       data={reports}
       keyExtractor={(item) => item.id}
-      contentContainerStyle={{ padding: 20 }}
-      renderItem={({ item }) => (
-        <View style={styles.card}>
-          <Text style={styles.type}>{item.type}</Text>
-          <Text style={styles.status}>{item.status}</Text>
-        </View>
-      )}
-      ListEmptyComponent={<Text style={styles.empty}>No reports submitted yet.</Text>}
+      contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}
+      ListHeaderComponent={<ScreenHeader title="My Reports" subtitle="Track the status of what you've submitted" onBack={() => navigation.goBack()} />}
+      renderItem={({ item }) => {
+        const meta = STATUS_META[item.status];
+        return (
+          <View style={styles.card}>
+            <View style={[styles.statusIcon, { backgroundColor: meta.bg }]}>
+              <Ionicons name={meta.icon} size={18} color={meta.color} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.type}>{item.type.replace('-', ' ')}</Text>
+              <Text style={styles.desc} numberOfLines={2}>{item.description}</Text>
+            </View>
+            <Text style={[styles.status, { color: meta.color }]}>{item.status.replace('-', ' ')}</Text>
+          </View>
+        );
+      }}
+      ListEmptyComponent={<EmptyState icon="document-text-outline" title="No reports yet" body="Anything you report will show up here so you can follow its status." />}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'white' },
-  card: { padding: 14, borderRadius: 10, backgroundColor: '#F8FAFC', marginBottom: 10 },
-  type: { fontWeight: '600', textTransform: 'capitalize' },
-  status: { color: '#64748B', fontSize: 12, marginTop: 4 },
-  empty: { color: '#94A3B8', textAlign: 'center', marginTop: 40 },
+  container: { flex: 1, backgroundColor: colors.bg },
+  card: {
+    flexDirection: 'row', alignItems: 'center',
+    padding: spacing.md, borderRadius: radius.lg,
+    backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border,
+    marginBottom: spacing.sm,
+  },
+  statusIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
+  type: { ...typography.bodyStrong, textTransform: 'capitalize' },
+  desc: { ...typography.caption, marginTop: 2 },
+  status: { fontSize: 11.5, fontWeight: '700', textTransform: 'capitalize', marginLeft: spacing.sm },
 });

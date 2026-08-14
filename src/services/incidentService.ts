@@ -14,13 +14,21 @@ export async function submitIncident(
   for (const uri of mediaUris) {
     const response = await fetch(uri);
     const blob = await response.blob();
-    const path = `incident-evidence/${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const path = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const { error: uploadError } = await supabase.storage
       .from('incident-evidence')
       .upload(path, blob, { contentType: response.headers.get('Content-Type') ?? 'image/jpeg', upsert: false });
     if (uploadError) throw uploadError;
-    const { data: urlData } = supabase.storage.from('incident-evidence').getPublicUrl(path);
-    mediaUrls.push(urlData.publicUrl);
+    // incident-evidence is a PRIVATE bucket (evidence photos shouldn't be
+    // publicly guessable/linkable), so getPublicUrl() would return a URL
+    // that 400s when fetched. createSignedUrl() issues a token-scoped URL
+    // that actually works against RLS. 1 year covers realistic report
+    // review timelines; re-sign if you ever need it to last longer.
+    const { data: urlData, error: signError } = await supabase.storage
+      .from('incident-evidence')
+      .createSignedUrl(path, 60 * 60 * 24 * 365);
+    if (signError) throw signError;
+    mediaUrls.push(urlData.signedUrl);
   }
 
   const { error } = await supabase.from('incidents').insert({

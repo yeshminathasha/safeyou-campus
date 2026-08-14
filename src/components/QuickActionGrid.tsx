@@ -1,15 +1,22 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { colors, radius, spacing, typography } from '../theme';
 
-type Action = { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void };
+type Action = { label: string; icon: keyof typeof Ionicons.glyphMap; onPress: () => void; tint?: string };
 
 export default function QuickActionGrid({ actions }: { actions: Action[] }) {
   return (
     <View style={styles.grid}>
       {actions.map((a) => (
-        <Pressable key={a.label} style={styles.item} onPress={a.onPress}>
-          <Ionicons name={a.icon} size={20} color="#0F172A" />
+        <Pressable
+          key={a.label}
+          style={({ pressed }) => [styles.item, pressed && { opacity: 0.7 }]}
+          onPress={a.onPress}
+        >
+          <View style={[styles.iconWrap, { backgroundColor: (a.tint ?? colors.primary) + '1A' }]}>
+            <Ionicons name={a.icon} size={20} color={a.tint ?? colors.primaryDark} />
+          </View>
           <Text style={styles.label}>{a.label}</Text>
         </Pressable>
       ))}
@@ -18,7 +25,19 @@ export default function QuickActionGrid({ actions }: { actions: Action[] }) {
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  item: { width: '47%', backgroundColor: '#EFF6FF', borderRadius: 10, padding: 14 },
-  label: { marginTop: 8, fontWeight: '600', fontSize: 13 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
+  item: {
+    width: '47%',
+    backgroundColor: colors.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+  },
+  iconWrap: {
+    width: 40, height: 40, borderRadius: radius.md,
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: spacing.md,
+  },
+  label: { ...typography.bodyStrong, fontSize: 13.5 },
 });

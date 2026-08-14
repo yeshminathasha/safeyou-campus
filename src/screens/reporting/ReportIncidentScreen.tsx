@@ -1,9 +1,15 @@
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, Switch, Alert, ScrollView } from 'react-native';
+import { View, Text, TextInput, StyleSheet, Switch, Alert, ScrollView, Image, Pressable } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { submitIncident } from '../../services/incidentService';
 import { IncidentType } from '../../types/incident';
+import Chip from '../../components/ui/Chip';
+import Card from '../../components/ui/Card';
+import Button from '../../components/ui/Button';
+import ScreenHeader from '../../components/ui/ScreenHeader';
+import { colors, radius, spacing, typography } from '../../theme';
 
 const TYPES: IncidentType[] = ['harassment', 'stalking', 'ragging', 'unsafe-area', 'hazard', 'other'];
 
@@ -15,7 +21,7 @@ export default function ReportIncidentScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   const pickImage = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images });
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7 });
     if (!result.canceled) setMediaUris((prev) => [...prev, result.assets[0].uri]);
   };
 
@@ -26,6 +32,8 @@ export default function ReportIncidentScreen() {
     }
     setSubmitting(true);
     try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') throw new Error('Location permission is required to tag the report.');
       const loc = await Location.getCurrentPositionAsync({});
       await submitIncident(
         type,
@@ -45,61 +53,80 @@ export default function ReportIncidentScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: 20 }}>
-      <Text style={styles.title}>Report Incident</Text>
+    <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
+      <ScreenHeader title="Report Incident" subtitle="Help keep campus safer for everyone" />
 
-      <View style={styles.row}>
-        <Text style={styles.label}>Keep me anonymous</Text>
-        <Switch value={anonymous} onValueChange={setAnonymous} />
-      </View>
+      <Card style={styles.anonRow} elevated={false}>
+        <Ionicons name={anonymous ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.ink600} />
+        <View style={{ flex: 1, marginLeft: spacing.md }}>
+          <Text style={typography.bodyStrong}>Keep me anonymous</Text>
+          <Text style={typography.caption}>Your name won't be attached to this report</Text>
+        </View>
+        <Switch
+          value={anonymous}
+          onValueChange={setAnonymous}
+          trackColor={{ false: colors.ink100, true: colors.primaryLight }}
+          thumbColor={anonymous ? colors.primary : '#FFFFFF'}
+        />
+      </Card>
 
       <Text style={styles.sectionLabel}>Incident Type</Text>
       <View style={styles.typeGrid}>
         {TYPES.map((t) => (
-          <Pressable
-            key={t}
-            style={[styles.typeChip, type === t && styles.typeChipActive]}
-            onPress={() => setType(t)}
-          >
-            <Text style={type === t ? styles.typeTextActive : styles.typeText}>{t}</Text>
-          </Pressable>
+          <Chip key={t} label={t.replace('-', ' ')} active={type === t} onPress={() => setType(t)} />
         ))}
       </View>
 
       <Text style={styles.sectionLabel}>Details</Text>
-      <TextInput
-        style={styles.textArea}
-        multiline
-        placeholder="Describe what happened, who was involved, and any immediate danger."
-        value={description}
-        onChangeText={setDescription}
-      />
+      <View style={styles.textAreaCard}>
+        <TextInput
+          multiline
+          placeholder="Describe what happened, who was involved, and any immediate danger."
+          placeholderTextColor={colors.ink300}
+          value={description}
+          onChangeText={setDescription}
+          style={styles.textArea}
+        />
+      </View>
 
+      <Text style={styles.sectionLabel}>Evidence</Text>
       <Pressable style={styles.mediaButton} onPress={pickImage}>
-        <Text style={styles.mediaButtonText}>Add Media ({mediaUris.length})</Text>
+        <Ionicons name="camera-outline" size={20} color={colors.ink500} />
+        <Text style={styles.mediaButtonText}>Add Photo ({mediaUris.length})</Text>
       </Pressable>
+      {mediaUris.length > 0 && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: spacing.xl }}>
+          {mediaUris.map((uri) => (
+            <Image key={uri} source={{ uri }} style={styles.thumb} />
+          ))}
+        </ScrollView>
+      )}
 
-      <Pressable style={styles.submitButton} onPress={handleSubmit} disabled={submitting}>
-        <Text style={styles.submitButtonText}>{submitting ? 'Submitting...' : 'Submit Report'}</Text>
-      </Pressable>
+      <Button label={submitting ? 'Submitting…' : 'Submit Report'} onPress={handleSubmit} loading={submitting} variant="dark" />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'white' },
-  title: { fontSize: 20, fontWeight: '700', marginBottom: 16 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  label: { fontWeight: '600' },
-  sectionLabel: { fontWeight: '600', fontSize: 12, color: '#64748B', marginBottom: 8, textTransform: 'uppercase' },
-  typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 },
-  typeChip: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingVertical: 8, paddingHorizontal: 12 },
-  typeChipActive: { backgroundColor: '#0F172A', borderColor: '#0F172A' },
-  typeText: { color: '#334155' },
-  typeTextActive: { color: 'white' },
-  textArea: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 12, minHeight: 100, textAlignVertical: 'top', marginBottom: 16 },
-  mediaButton: { borderWidth: 1, borderStyle: 'dashed', borderColor: '#94A3B8', borderRadius: 8, padding: 14, alignItems: 'center', marginBottom: 20 },
-  mediaButtonText: { color: '#475569' },
-  submitButton: { backgroundColor: '#0F172A', padding: 16, borderRadius: 8, alignItems: 'center' },
-  submitButtonText: { color: 'white', fontWeight: '700' },
+  container: { flex: 1, backgroundColor: colors.bg },
+  anonRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xl },
+  sectionLabel: { ...typography.overline, marginBottom: spacing.md },
+  typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.xl },
+  textAreaCard: {
+    backgroundColor: colors.white,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    padding: spacing.lg,
+    marginBottom: spacing.xl,
+  },
+  textArea: { minHeight: 110, fontSize: 15, color: colors.ink, textAlignVertical: 'top' },
+  mediaButton: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.ink200,
+    borderRadius: radius.lg, padding: spacing.lg, marginBottom: spacing.md,
+    backgroundColor: colors.surfaceMuted,
+  },
+  mediaButtonText: { color: colors.ink500, fontWeight: '600', marginLeft: spacing.sm },
+  thumb: { width: 72, height: 72, borderRadius: radius.md, marginRight: spacing.sm },
 });

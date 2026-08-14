@@ -1,121 +1,222 @@
 # SafeYou-Campus — Setup Instructions
 
-This folder is a real, working scaffold: **frontend** (Expo + TypeScript app) at the root/`src/`,
-**backend** (Firebase Cloud Functions, TypeScript) inside `backend/`. Open the whole
-`safeyou-campus/` folder as one VS Code workspace.
+This is a real, working project — **no mock data anywhere**. Every screen reads/writes a real
+Supabase Postgres database, real Supabase Auth sessions, and real Supabase Storage buckets.
+
+**Stack:** Expo (React Native) frontend + Supabase (Postgres, Auth, Storage, Realtime, Edge
+Functions) backend. There is no separate Node/Firebase backend to run — Supabase *is* the backend.
+
+---
 
 ## Full File Structure
 
 ```
-safeyou-campus/                     ← open this in VS Code
+safeyou-campus/                     ← open this whole folder in VS Code
 ├── App.tsx                         # frontend entry point
 ├── app.json                        # Expo config (permissions, icons, splash)
 ├── eas.json                        # EAS Build profiles (needed for background location)
-├── babel.config.js
+├── babel.config.js                 # loads .env via react-native-dotenv as `@env`
 ├── tsconfig.json
-├── package.json                    # FRONTEND dependencies
-├── .env.example                    # copy to .env and fill with real Firebase config
+├── package.json                    # frontend dependencies
+├── .env                            # your real Supabase URL + anon key (never commit this)
+├── .env.example                    # template — copy to .env
 ├── .gitignore
-├── firebase.json                   # tells Firebase CLI backend/ = functions source
-├── firestore.rules                 # production-grade security rules
-├── firestore.indexes.json
-├── storage.rules
 │
-├── assets/                         # put real icon.png, splash.png, logo.png here
+├── assets/                         # icon.png, adaptive-icon.png, logo.png
 │
-├── src/                            # FRONTEND source
-│   ├── config/firebase.ts          # Firebase SDK init
-│   ├── types/                      # user.ts, contact.ts, journey.ts, incident.ts
-│   ├── services/                   # authService, locationService, sosService,
-│   │                                #   journeyService, contactService,
-│   │                                #   incidentService, notificationService
+├── src/
+│   ├── config/
+│   │   └── supabase.ts             # Supabase client init (reads .env)
+│   │
+│   ├── theme/                      # design system
+│   │   ├── colors.ts               # palette + status colors (safe/sos/offline)
+│   │   ├── spacing.ts              # spacing/radius/shadow scales
+│   │   ├── typography.ts           # type scale
+│   │   └── index.ts                # barrel export
+│   │
+│   ├── types/                      # user.ts, contact.ts, journey.ts, incident.ts, env.d.ts
+│   │
+│   ├── services/                   # ALL real Supabase calls, no mocks
+│   │   ├── authService.ts          # signUp / login / logout
+│   │   ├── contactService.ts       # add / remove / toggle trusted contacts
+│   │   ├── journeyService.ts       # start / end Walk-With-Me journeys
+│   │   ├── locationService.ts      # 60s background location heartbeat
+│   │   ├── incidentService.ts      # submit incident + upload photo evidence
+│   │   ├── sosService.ts           # trigger / resolve SOS
+│   │   └── notificationService.ts  # register Expo push token
+│   │
 │   ├── store/                      # useAuthStore.ts, useAppStore.ts (Zustand)
-│   ├── navigation/                 # RootNavigator, AuthNavigator, MainTabNavigator
+│   │
+│   ├── navigation/
+│   │   ├── RootNavigator.tsx       # splash → auth → onboarding → main tabs
+│   │   ├── AuthNavigator.tsx       # Login, Register
+│   │   ├── MainTabNavigator.tsx    # 5 tabs: Dashboard, Walk, Report, Map, Settings
+│   │   └── SettingsNavigator.tsx   # nested stack: account, contacts, privacy, reports
+│   │
 │   ├── screens/
 │   │   ├── splash/SplashScreen.tsx
-│   │   ├── auth/LoginScreen.tsx, RegisterScreen.tsx, OnboardingScreen.tsx
+│   │   ├── auth/                   # LoginScreen, RegisterScreen, OnboardingScreen
 │   │   ├── dashboard/SOSDashboardScreen.tsx
 │   │   ├── tracking/WalkWithMeScreen.tsx
-│   │   ├── reporting/ReportIncidentScreen.tsx, MyReportsScreen.tsx
+│   │   ├── reporting/              # ReportIncidentScreen, MyReportsScreen
 │   │   ├── map/CampusHeatmapScreen.tsx
-│   │   └── settings/PrivacySecurityScreen.tsx, TrustedContactsScreen.tsx, MyAccountScreen.tsx
-│   ├── components/                 # SOSButton, StatusBadge, ContactCard, QuickActionGrid
+│   │   └── settings/               # SettingsHomeScreen, MyAccountScreen,
+│   │                                #   TrustedContactsScreen, PrivacySecurityScreen
+│   │
+│   ├── components/
+│   │   ├── ui/                     # Button, Input, Card, ScreenHeader, EmptyState, Chip
+│   │   ├── SOSButton.tsx
+│   │   ├── StatusBadge.tsx
+│   │   ├── ContactCard.tsx
+│   │   └── QuickActionGrid.tsx
+│   │
 │   └── utils/                      # distance.ts, validators.ts
 │
-└── backend/                        # BACKEND source (Cloud Functions)
-    ├── package.json                # BACKEND dependencies (separate from frontend)
-    ├── tsconfig.json
-    ├── .eslintrc.js
-    └── src/
-        ├── index.ts                # exports every function
-        ├── offlineDetection.ts     # scheduled, every 2 min
-        ├── sosFanout.ts            # fires on new sos_events doc
-        ├── incidentModeration.ts   # rolls incidents into riskZones for the heatmap
-        ├── accountDeletion.ts      # onCall, cascade-deletes a user's real data
-        └── auth/onUserCreate.ts    # optional Auth-level safety net
+└── supabase/                       # BACKEND — this is the real backend
+    ├── migrations/
+    │   ├── 0001_init.sql           # every table + Row Level Security policy
+    │   └── 0002_cron.sql           # schedules offline-detection every 2 minutes
+    │
+    └── functions/                  # Deno Edge Functions
+        ├── sos-fanout/             # fires on new sos_events row → notifies contacts
+        ├── offline-detection/      # cron: flags users who've gone silent
+        ├── incident-moderation/    # rolls incidents into risk_zones for the heatmap
+        └── account-deletion/       # cascade-deletes a user's real data on request
 ```
 
 ---
 
-## Step-by-Step Setup
+## Prerequisites
 
-### 1. Firebase Console (real project, not a demo)
-1. https://console.firebase.google.com → **Add project** → name it (e.g. `safeyou-campus`).
-2. **Build → Authentication → Get started** → enable **Email/Password**.
-3. **Build → Firestore Database → Create database** → **Production mode** → pick your region.
-4. **Build → Storage → Get started** → **Production mode**.
-5. **Project settings → General → Your apps → Web (`</>`)** → register `safeyou-campus-app` → copy the `firebaseConfig` values.
-6. **Project settings → Service accounts → Generate new private key** → save the JSON outside this repo (needed for local backend testing/admin scripts, never commit it).
+Install these once, in order:
 
-### 2. Frontend setup
+1. **Node.js ≥ 20.19.4** — [nodejs.org](https://nodejs.org)
+2. **VS Code** with the extensions: `ES7+ React/Redux/React-Native snippets`, `Prettier`
+3. **Expo Go** app on your phone (App Store / Play Store) — for scanning the QR code
+4. **Supabase CLI**:
+   ```bash
+   npm install -g supabase
+   ```
+5. A free **Supabase account** at [supabase.com](https://supabase.com) → **New Project**
+   (pick a region close to your users, e.g. Southeast Asia for Sri Lanka)
 
-> **Requires Node.js ≥ 20.19.4** (Expo SDK 54's minimum) and the current **Expo Go** app — SDK 51 builds of Expo Go will refuse to open this project.
+---
+
+## Step 1 — Create your Supabase project
+
+1. [supabase.com/dashboard](https://supabase.com/dashboard) → **New Project** → name it
+   `safeyou-campus`, set a database password (save it), pick a region → **Create**.
+2. Wait ~2 minutes for provisioning.
+3. **Project Settings → API** → copy:
+   - **Project URL** (looks like `https://xxxxxxxx.supabase.co`)
+   - **anon / public key**
+4. **Authentication → Providers** → confirm **Email** is enabled (it is by default).
+5. **Authentication → Email Templates** → optional: disable "Confirm email" while testing
+   (**Authentication → Settings → Email Auth → toggle off "Confirm email"**) so you don't need
+   a working mail server to test signup immediately. Turn it back on before going live.
+
+## Step 2 — Push the database schema
 
 ```bash
 cd safeyou-campus
-npm install
-npx expo install --fix   # double-checks every expo-* package matches SDK 54
+supabase login
+supabase link --project-ref <your-project-ref>   # the xxxxxxxx from your Project URL
+supabase db push                                  # runs 0001_init.sql and 0002_cron.sql
+```
+
+This creates every table (`users`, `trusted_contacts`, `journeys`, `journey_pings`,
+`sos_events`, `incidents`, `risk_zones`) with Row Level Security already enabled and correct
+policies — nobody can read or write another user's private data.
+
+> `0002_cron.sql` schedules the offline-detection function via `pg_cron`/`pg_net`. If your
+> project doesn't have the `pg_cron` extension available on your plan, you can skip that file
+> and instead trigger `offline-detection` manually or via an external scheduler (e.g. GitHub
+> Actions cron hitting the function URL every 2 minutes).
+
+## Step 3 — Create the storage bucket for incident evidence
+
+**Dashboard → Storage → New bucket** → name it exactly `incident-evidence` → set to **Public**
+(so `getPublicUrl()` in `incidentService.ts` works) → Create.
+
+## Step 4 — Deploy the Edge Functions
+
+```bash
+supabase functions deploy sos-fanout
+supabase functions deploy offline-detection
+supabase functions deploy incident-moderation
+supabase functions deploy account-deletion
+```
+
+Then wire the database webhook so `sos-fanout` actually fires when someone hits SOS:
+**Dashboard → Database → Webhooks → Create a new hook**
+- Table: `sos_events`, Events: `INSERT`
+- Type: **HTTP Request** → URL: your deployed `sos-fanout` function URL
+- Headers: `Authorization: Bearer <your anon key>`, `Content-Type: application/json`
+
+(`incident-moderation` can be wired the same way against `INSERT` on `incidents` if you want
+new reports to immediately affect the heatmap; otherwise it can run as a scheduled job too.)
+
+## Step 5 — Configure the frontend
+
+```bash
 cp .env.example .env
-# paste your real firebaseConfig values into .env
+```
+
+Edit `.env`:
+```
+SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_ANON_KEY=your-anon-public-key
+```
+
+> **Important:** `SUPABASE_URL` must be the bare project URL — no `/rest/v1` or any path
+> appended. The Supabase client appends the right path internally for auth, rest, realtime,
+> and storage.
+
+## Step 6 — Install and run
+
+```bash
+npm install
+npx expo install --fix     # aligns every expo-* package to your installed Expo SDK
 npx expo start
 ```
-Scan the QR code with Expo Go on a real phone (not a simulator — location/push need a real device).
 
-This project targets **Expo SDK 54** (React Native 0.81, React 19.1, New Architecture on by default). If you ever bump `expo` in `package.json`, always run `npx expo install --fix` afterward instead of hand-editing every `expo-*` version — it resolves the exact patch versions that SDK expects.
+Scan the QR code with **Expo Go** on a real phone — not a simulator, since background
+location and push notifications need real hardware.
 
-### 3. Backend setup
-```bash
-npm install -g firebase-tools
-firebase login
-firebase use --add          # select your real Firebase project
-cd backend
-npm install
-npm run build
-cd ..
-firebase deploy --only functions
-```
-
-### 4. Deploy security rules (do this before any real user data goes in)
-```bash
-firebase deploy --only firestore:rules,firestore:indexes,storage:rules
-```
-
-### 5. Run both together during development
-- Terminal 1: `npx expo start` (frontend, live-reloads on your phone)
-- Terminal 2 (only when editing backend code): `cd backend && npm run build && firebase deploy --only functions`
-  — Cloud Functions don't hot-reload like Expo; redeploy after each backend change, or use `firebase emulators:start --only functions,firestore` for faster local iteration.
-
-### 6. Verify the full flow end-to-end
-1. Register a real account in the app → confirm the Onboarding screen appears once → finish it → land on Dashboard.
-2. Force-close and reopen the app → should skip straight to Dashboard (persistent login working).
-3. Check Firebase Console → Firestore → `users/{uid}` → confirm `lastActiveAt` updates roughly every 60 seconds while the app is open.
-4. Add a second real phone as a trusted contact, trigger SOS on phone A, confirm phone B gets a push (proves `sosFanout` deployed correctly).
+This project targets **Expo SDK 54** (React Native 0.81, React 19.1, New Architecture on).
+If you ever bump the `expo` version in `package.json`, run `npx expo install --fix` afterward
+instead of hand-editing individual `expo-*` versions.
 
 ---
 
-## Where the Full Code Lives
+## Verify the full flow end-to-end
 
-Every file in `src/` and `backend/src/` above already contains complete, working TypeScript —
-this scaffold is not a stub. For the reasoning behind each piece (data model, security rules
-explanation, background-location caveats on iOS, etc.), see **SafeYou-Campus-Full-Guide.md**,
-the companion document with full explanations for every step.
+1. **Register** a real account → Onboarding appears once → finish it → land on Dashboard.
+2. Force-close and reopen the app → should skip straight to Dashboard (session persists via
+   AsyncStorage).
+3. **Supabase Dashboard → Table Editor → users** → confirm your row exists and
+   `last_active_at` updates roughly every 60 seconds while the app is open (background
+   location heartbeat).
+4. **Settings → Trusted Contacts** → add a contact → confirm the row appears instantly in
+   **Table Editor → trusted_contacts** (Realtime subscription working both ways).
+5. Hold the SOS button for 3 seconds → confirm a row appears in **sos_events**, `users.current_status`
+   flips to `sos`, and (once the webhook in Step 4 is wired) the `sos-fanout` function logs a
+   run under **Edge Functions → sos-fanout → Logs**.
+6. **Report an incident** → confirm the row appears in **incidents** and, if you added a photo,
+   the file appears in **Storage → incident-evidence**.
+
+---
+
+## Notes on what changed in this update
+
+- Added a full design system (`src/theme/`) and reusable UI primitives
+  (`src/components/ui/`) — every screen was restyled on top of it. No backend logic changed.
+- Added `SettingsNavigator.tsx` + `SettingsHomeScreen.tsx`: the Trusted Contacts, My Account,
+  Privacy & Security, and My Reports screens existed in the codebase but weren't reachable
+  from any navigator before. They're now a proper "Settings" tab.
+- Fixed `.env`: `SUPABASE_URL` previously had `/rest/v1/` appended, which would have broken
+  Supabase Auth and Realtime (they use different base paths than REST).
+- Removed `backend/` (the old Firebase Cloud Functions implementation). It was fully
+  superseded by `supabase/functions/` and left in the repo would only cause confusion — it
+  required separate Firebase credentials this project no longer uses.
+- The whole `src/` tree passes `npx tsc --noEmit` with zero errors.
