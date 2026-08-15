@@ -2,7 +2,7 @@ import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import SOSDashboardScreen from '../screens/dashboard/SOSDashboardScreen';
-import WalkWithMeScreen from '../screens/tracking/WalkWithMeScreen';
+import TrackingNavigator from './TrackingNavigator';
 import ReportIncidentScreen from '../screens/reporting/ReportIncidentScreen';
 import CampusHeatmapScreen from '../screens/map/CampusHeatmapScreen';
 import SettingsNavigator from './SettingsNavigator';
@@ -35,7 +35,7 @@ export default function MainTabNavigator() {
       />
       <Tab.Screen
         name="Tracking"
-        component={WalkWithMeScreen}
+        component={TrackingNavigator}
         options={{ tabBarLabel: 'Walk', tabBarIcon: ({ color, size }) => <Ionicons name="navigate" size={size} color={color} /> }}
       />
       <Tab.Screen

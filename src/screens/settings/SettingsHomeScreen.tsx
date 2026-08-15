@@ -13,17 +13,15 @@ export default function SettingsHomeScreen({ navigation }: any) {
   const rows: Row[] = [
     { icon: 'person-outline', tint: colors.ink, title: 'My Account', body: 'Profile, student ID & university', onPress: () => navigation.navigate('MyAccount') },
     { icon: 'people-outline', tint: colors.primaryDark, title: 'Trusted Contacts', body: 'People notified during an SOS', onPress: () => navigation.navigate('TrustedContacts') },
+    { icon: 'notifications-outline', tint: colors.primaryDark, title: 'Notification Settings', body: 'Choose what you get notified about', onPress: () => navigation.navigate('NotificationSettings') },
+    { icon: 'navigate-outline', tint: colors.success, title: 'Location Settings', body: 'Control background location sharing', onPress: () => navigation.navigate('LocationSettings') },
     { icon: 'shield-checkmark-outline', tint: colors.warning, title: 'Privacy & Security', body: 'Auto-SOS, silent alerts & more', onPress: () => navigation.navigate('PrivacySecurity') },
     { icon: 'document-text-outline', tint: colors.success, title: 'My Reports', body: 'Track incidents you\u2019ve submitted', onPress: () => navigation.navigate('MyReports') },
   ];
 
   const handleLogout = async () => {
-    // Stops the 60s background location task so it doesn't keep running
-    // (and draining battery / writing location) after the session ends.
     await stopLocationHeartbeat();
     await logout();
-    // No navigation call needed — RootNavigator listens for auth state
-    // changes and automatically switches back to the Login screen.
   };
 
   const confirmLogout = () => {
@@ -53,7 +51,11 @@ export default function SettingsHomeScreen({ navigation }: any) {
         ))}
       </Card>
 
-      <Button label="Log Out" variant="outline" onPress={confirmLogout} icon={<Ionicons name="log-out-outline" size={18} color={colors.ink} />} />
+      <Button label="Log Out" variant="outline" onPress={confirmLogout} icon={<Ionicons name="log-out-outline" size={18} color={colors.ink} />} style={{ marginBottom: spacing.md }} />
+
+      <Pressable onPress={() => navigation.navigate('DeleteAccount')} style={styles.deleteLink}>
+        <Text style={styles.deleteLinkText}>Delete Account</Text>
+      </Pressable>
     </ScrollView>
   );
 }
@@ -63,4 +65,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', padding: spacing.lg },
   rowBorder: { borderBottomWidth: 1, borderBottomColor: colors.ink50 },
   iconWrap: { width: 40, height: 40, borderRadius: radius.md, alignItems: 'center', justifyContent: 'center', marginRight: spacing.md },
+  deleteLink: { alignItems: 'center', paddingVertical: spacing.md },
+  deleteLinkText: { color: colors.danger, fontSize: 13, fontWeight: '600' },
 });

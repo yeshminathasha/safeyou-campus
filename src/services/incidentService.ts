@@ -9,6 +9,7 @@ export async function submitIncident(
 ) {
   const { data: sessionData } = await supabase.auth.getSession();
   const uid = sessionData.session?.user.id ?? null;
+  if (!uid) throw new Error('Not authenticated');
 
   const mediaUrls: string[] = [];
   for (const uri of mediaUris) {
@@ -19,11 +20,6 @@ export async function submitIncident(
       .from('incident-evidence')
       .upload(path, blob, { contentType: response.headers.get('Content-Type') ?? 'image/jpeg', upsert: false });
     if (uploadError) throw uploadError;
-    // incident-evidence is a PRIVATE bucket (evidence photos shouldn't be
-    // publicly guessable/linkable), so getPublicUrl() would return a URL
-    // that 400s when fetched. createSignedUrl() issues a token-scoped URL
-    // that actually works against RLS. 1 year covers realistic report
-    // review timelines; re-sign if you ever need it to last longer.
     const { data: urlData, error: signError } = await supabase.storage
       .from('incident-evidence')
       .createSignedUrl(path, 60 * 60 * 24 * 365);
@@ -32,7 +28,11 @@ export async function submitIncident(
   }
 
   const { error } = await supabase.from('incidents').insert({
-    reporter_id: isAnonymous ? null : uid,
+    // Always store the real reporter_id so the user can track their own
+    // report in My Reports. is_anonymous controls whether OTHER people
+    // (campus security dashboards, etc.) see identity — not whether the
+    // reporter themselves can see it.
+    reporter_id: uid,
     is_anonymous: isAnonymous,
     type,
     description,

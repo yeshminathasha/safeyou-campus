@@ -13,35 +13,22 @@ export async function addTrustedContact(name: string, phone: string, relationshi
       phone,
       relationship,
       auto_share: true,
-      status: 'pending', // becomes "verified" once contact confirms via SMS link
+      status: 'pending',
       is_system_contact: false,
       added_at: new Date().toISOString(),
     })
-    .select('id')
+    .select()
     .single();
   if (error) throw error;
+  return data;
+}
 
-  return data.id;
+export async function toggleAutoShare(contactId: string, value: boolean) {
+  const { error } = await supabase.from('trusted_contacts').update({ auto_share: value }).eq('id', contactId);
+  if (error) throw error;
 }
 
 export async function removeTrustedContact(contactId: string) {
-  const { data: sessionData } = await supabase.auth.getSession();
-  const uid = sessionData.session?.user.id;
-  if (!uid) throw new Error('Not authenticated');
-
-  const { error } = await supabase.from('trusted_contacts').delete().eq('id', contactId).eq('user_id', uid);
-  if (error) throw error;
-}
-
-export async function toggleAutoShare(contactId: string, autoShare: boolean) {
-  const { data: sessionData } = await supabase.auth.getSession();
-  const uid = sessionData.session?.user.id;
-  if (!uid) throw new Error('Not authenticated');
-
-  const { error } = await supabase
-    .from('trusted_contacts')
-    .update({ auto_share: autoShare })
-    .eq('id', contactId)
-    .eq('user_id', uid);
+  const { error } = await supabase.from('trusted_contacts').delete().eq('id', contactId);
   if (error) throw error;
 }

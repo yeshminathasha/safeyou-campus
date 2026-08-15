@@ -23,6 +23,21 @@ export async function signUp(
     throw error;
   }
 
+  const uid = data.user?.id;
+  if (uid) {
+    // The on_auth_user_created DB trigger should already have created a
+    // base row. This upsert fills in the fields it collects and is safe to
+    // run even if the trigger already inserted the row — never conflicts.
+    const { error: upsertError } = await supabase.from('users').upsert({
+      id: uid,
+      full_name: fullName,
+      student_id: studentId,
+      university,
+      email,
+    }, { onConflict: 'id' });
+    if (upsertError) throw upsertError;
+  }
+
   return data.user;
 }
 

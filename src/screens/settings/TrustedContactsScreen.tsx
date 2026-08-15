@@ -88,7 +88,13 @@ export default function TrustedContactsScreen({ navigation }: any) {
     }
     setAdding(true);
     try {
-      await addTrustedContact(name, phone, relationship || 'Contact');
+      const inserted = await addTrustedContact(name, phone, relationship || 'Contact');
+      // Update the list immediately — don't rely solely on the Realtime
+      // channel firing, in case the table isn't in the realtime publication.
+      setContacts((prev) => {
+        const rest = prev.filter((c) => c.id !== String(inserted.id));
+        return [toTrustedContact(inserted), ...rest];
+      });
       setName('');
       setPhone('');
       setRelationship('');
@@ -102,7 +108,18 @@ export default function TrustedContactsScreen({ navigation }: any) {
   const handleRemove = (id: string, contactName: string) => {
     Alert.alert('Remove contact?', `${contactName} will stop receiving your SOS and journey alerts.`, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => removeTrustedContact(id) },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: async () => {
+          setContacts((prev) => prev.filter((c) => c.id !== id)); // optimistic
+          try {
+            await removeTrustedContact(id);
+          } catch (err: any) {
+            Alert.alert('Could not remove contact', err.message);
+          }
+        },
+      },
     ]);
   };
 

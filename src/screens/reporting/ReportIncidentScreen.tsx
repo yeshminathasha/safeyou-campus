@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { submitIncident } from '../../services/incidentService';
 import { IncidentType } from '../../types/incident';
+import { ensureLocationPermission } from '../../utils/permissions';
 import Chip from '../../components/ui/Chip';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -32,8 +33,8 @@ export default function ReportIncidentScreen() {
     }
     setSubmitting(true);
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== 'granted') throw new Error('Location permission is required to tag the report.');
+      const granted = await ensureLocationPermission();
+      if (!granted) return;
       const loc = await Location.getCurrentPositionAsync({});
       await submitIncident(
         type,

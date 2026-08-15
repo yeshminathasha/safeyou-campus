@@ -1,6 +1,7 @@
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
 import supabase from '../config/supabase';
+import { ensureLocationPermission } from '../utils/permissions';
 
 const LOCATION_TASK = 'safeyou-location-heartbeat';
 
@@ -27,13 +28,16 @@ TaskManager.defineTask(LOCATION_TASK, async ({ data, error }) => {
 });
 
 export async function startLocationHeartbeat() {
-  const { status: fg } = await Location.requestForegroundPermissionsAsync();
-  if (fg !== 'granted') throw new Error('Foreground location permission denied');
+  const granted = await ensureLocationPermission();
+  if (!granted) return; // user already saw the Settings prompt — don't throw
 
   const { status: bg } = await Location.requestBackgroundPermissionsAsync();
   if (bg !== 'granted') {
     console.warn('Background permission denied — heartbeat will only run while app is open.');
   }
+
+  const alreadyRunning = await Location.hasStartedLocationUpdatesAsync(LOCATION_TASK);
+  if (alreadyRunning) return;
 
   await Location.startLocationUpdatesAsync(LOCATION_TASK, {
     accuracy: Location.Accuracy.High,

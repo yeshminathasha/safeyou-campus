@@ -1,11 +1,15 @@
 // sosService.ts
 import supabase from '../config/supabase';
 import * as Location from 'expo-location';
+import { ensureLocationPermission } from '../utils/permissions';
 
 export async function triggerSOS() {
   const { data: sessionData } = await supabase.auth.getSession();
   const uid = sessionData.session?.user.id;
   if (!uid) throw new Error('Not authenticated');
+
+  const granted = await ensureLocationPermission();
+  if (!granted) throw new Error('Location permission is required to send SOS.');
 
   const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest });
 

@@ -20,8 +20,17 @@ export default function RootNavigator() {
       if (session?.user) {
         const { data } = await supabase.from('users').select('has_onboarded').eq('id', session.user.id).maybeSingle();
         setHasOnboarded(data?.has_onboarded ?? false);
-        await startLocationHeartbeat();
-        await registerPushToken();
+
+        try {
+          await startLocationHeartbeat();
+        } catch (err) {
+          console.warn('Location heartbeat could not start:', err);
+        }
+        try {
+          await registerPushToken();
+        } catch (err) {
+          console.warn('Push token registration failed:', err);
+        }
       }
 
       setInitializing(false);
