@@ -1,11 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet, Alert } from 'react-native';
 import MapView, { Circle } from 'react-native-maps';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import supabase from '../../config/supabase';
 import { colors, radius, shadow, spacing, typography } from '../../theme';
 
-type Zone = { id: string; centerLat: number; centerLng: number; radiusMeters: number; riskScore: number };
+type Zone = {
+  id: string;
+  centerLat: number;
+  centerLng: number;
+  radiusMeters: number;
+  riskScore: number;
+  incidentCount: number;
+  typeBreakdown: Record<string, number>;
+};
 
 function toZone(row: Record<string, unknown>): Zone {
   return {
@@ -14,6 +22,8 @@ function toZone(row: Record<string, unknown>): Zone {
     centerLng: Number(row.center_lng ?? 0),
     radiusMeters: Number(row.radius_meters ?? 0),
     riskScore: Number(row.risk_score ?? 0),
+    incidentCount: Number(row.incident_count ?? 0),
+    typeBreakdown: (row.type_breakdown as Record<string, number>) ?? {},
   };
 }
 
@@ -33,10 +43,7 @@ export default function CampusHeatmapScreen() {
             setZones((prev) => prev.filter((z) => z.id !== removedId));
           } else {
             const row = toZone(payload.new as Record<string, unknown>);
-            setZones((prev) => {
-              const rest = prev.filter((z) => z.id !== row.id);
-              return [...rest, row];
-            });
+            setZones((prev) => [...prev.filter((z) => z.id !== row.id), row]);
           }
         })
         .subscribe();
@@ -55,23 +62,34 @@ export default function CampusHeatmapScreen() {
   const colorFor = (score: number) =>
     score > 66 ? 'rgba(220,38,38,0.35)' : score > 33 ? 'rgba(217,119,6,0.28)' : 'rgba(22,163,74,0.22)';
 
+  const showZoneDetail = (z: Zone) => {
+    const level = z.riskScore > 66 ? 'High' : z.riskScore > 33 ? 'Moderate' : 'Low';
+    const breakdown = Object.entries(z.typeBreakdown)
+      .map(([type, count]) => `${type}: ${count}`)
+      .join('\n');
+    Alert.alert(`${level} Risk Area`, `${z.incidentCount} reported incident${z.incidentCount === 1 ? '' : 's'}\n\n${breakdown || 'No type breakdown yet'}`);
+  };
+
   return (
     <View style={{ flex: 1 }}>
       <MapView style={{ flex: 1 }} initialRegion={{ latitude: 6.9271, longitude: 79.8612, latitudeDelta: 0.02, longitudeDelta: 0.02 }}>
-        {zones.map((z) => (
-          <Circle
-            key={z.id}
-            center={{ latitude: z.centerLat, longitude: z.centerLng }}
-            radius={z.radiusMeters}
-            fillColor={colorFor(z.riskScore)}
-            strokeColor="transparent"
-          />
-        ))}
+        {zones.map((z) => {
+          const circleProps = {
+            key: z.id,
+            center: { latitude: z.centerLat, longitude: z.centerLng },
+            radius: z.radiusMeters,
+            fillColor: colorFor(z.riskScore),
+            strokeColor: 'transparent',
+            tappable: true,
+            onPress: () => showZoneDetail(z),
+          } as React.ComponentProps<typeof Circle>;
+          return <Circle {...circleProps} />;
+        })}
       </MapView>
 
       <View style={styles.titleBar}>
         <Text style={typography.h3}>Campus Heatmap</Text>
-        <Text style={typography.caption}>{zones.length} reported {zones.length === 1 ? 'zone' : 'zones'}</Text>
+        <Text style={typography.caption}>{zones.length} reported {zones.length === 1 ? 'zone' : 'zones'} · tap a zone for details</Text>
       </View>
 
       <View style={styles.legend}>

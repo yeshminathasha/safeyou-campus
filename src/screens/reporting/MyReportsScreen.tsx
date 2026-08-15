@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, FlatList, StyleSheet } from 'react-native';
+import { View, Text, FlatList, StyleSheet, Pressable, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
 import supabase from '../../config/supabase';
 import { Incident, IncidentStatus } from '../../types/incident';
 import ScreenHeader from '../../components/ui/ScreenHeader';
@@ -27,6 +29,34 @@ const STATUS_META: Record<IncidentStatus, { color: string; bg: string; icon: key
   'under-review': { color: colors.primaryDark, bg: colors.primaryLight, icon: 'eye-outline' },
   resolved: { color: colors.success, bg: colors.successLight, icon: 'checkmark-circle-outline' },
 };
+
+async function downloadReport(item: Incident) {
+  const content = `SafeYou-Campus Incident Report
+================================
+Type: ${item.type}
+Status: ${item.status}
+Anonymous: ${item.isAnonymous ? 'Yes' : 'No'}
+Submitted: ${new Date(item.createdAt as string).toLocaleString()}
+Location: ${item.location.lat}, ${item.location.lng}
+Maps link: https://maps.google.com/?q=${item.location.lat},${item.location.lng}
+
+Description:
+${item.description}
+
+Evidence:
+${item.mediaUrls.length > 0 ? item.mediaUrls.join('\n') : 'None attached'}
+`;
+
+  const file = new File(Paths.document, `safeyou-report-${item.id}.txt`);
+  file.write(content);
+
+  const canShare = await Sharing.isAvailableAsync();
+  if (!canShare) {
+    Alert.alert('Sharing unavailable', `Saved to ${file.uri}`);
+    return;
+  }
+  await Sharing.shareAsync(file.uri, { mimeType: 'text/plain', dialogTitle: 'Save or share report' });
+}
 
 export default function MyReportsScreen({ navigation }: any) {
   const [reports, setReports] = useState<Incident[]>([]);
@@ -89,6 +119,9 @@ export default function MyReportsScreen({ navigation }: any) {
               <Text style={styles.desc} numberOfLines={2}>{item.description}</Text>
             </View>
             <Text style={[styles.status, { color: meta.color }]}>{item.status.replace('-', ' ')}</Text>
+            <Pressable onPress={() => downloadReport(item)} hitSlop={8} style={{ marginLeft: spacing.sm }}>
+              <Ionicons name="download-outline" size={18} color={colors.ink400} />
+            </Pressable>
           </View>
         );
       }}

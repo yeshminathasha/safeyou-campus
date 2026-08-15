@@ -1,90 +1,59 @@
-import { createClient } from 'npm:@supabase/supabase-js';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { sendSms } from '../_shared/sms.ts';
 
-const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
-const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? Deno.env.get('SUPABASE_ANON_KEY') ?? '';
-const supabase = createClient(supabaseUrl, serviceRoleKey);
-
-function corsHeaders(): Record<string, string> {
-  return {
-    'Access-Control-Allow-Origin': '*',
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  };
+function formatColombo(iso: string) {
+  return new Date(iso).toLocaleString('en-US', {
+    timeZone: 'Asia/Colombo',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
 }
 
 Deno.serve(async (req) => {
-  if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders() });
-
   const payload = await req.json();
-  const sos = payload?.record as {
-    id: string;
-    user_id: string;
-    lat: number | null;
-    lng: number | null;
-  } | null;
-  if (!sos?.user_id) {
-    return new Response(JSON.stringify({ error: 'no record' }), {
-      status: 400,
-      headers: { ...corsHeaders(), 'Content-Type': 'application/json' },
-    });
-  }
+  const sosEvent = payload.record;
 
-  const { data: user } = await supabase
+  const supabaseAdmin = createClient(
+    Deno.env.get('SUPABASE_URL')!,
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!,
+  );
+
+  const { data: user } = await supabaseAdmin
     .from('users')
     .select('full_name')
-    .eq('id', sos.user_id)
-    .single();
+    .eq('id', sosEvent.user_id)
+    .maybeSingle();
 
-  const { data: contacts } = await supabase
-    .from('trusted_contacts')
-    .select('id, linked_uid, phone')
-    .eq('user_id', sos.user_id);
+  const mapsLink = `https://maps.google.com/?q=${sosEvent.lat},${sosEvent.lng}`;
+  const message = `SOS Alert: ${user?.full_name ?? 'A user'} may need immediate assistance.\nIncident Type: ${sosEvent.incident_type}\nTime: ${formatColombo(sosEvent.triggered_at)}\nLocation: ${mapsLink}\nPlease contact the user or campus security if necessary.`;
 
-  const contactIds = (contacts ?? []).map((c) => c.id);
+  const notified: string[] = [];
 
-  const tokens: string[] = [];
-  const linkedUids = (contacts ?? []).map((c) => c.linked_uid).filter((id): id is string => !!id);
-  const phones = (contacts ?? []).map((c) => c.phone).filter((p): p is string => !!p);
-
-  if (linkedUids.length) {
-    const { data: linkedUsers } = await supabase.from('users').select('push_token').in('id', linkedUids);
-    for (const u of linkedUsers ?? []) if (u.push_token) tokens.push(u.push_token);
-  }
-  if (phones.length) {
-    const { data: phoneUsers } = await supabase.from('users').select('push_token').in('phone', phones);
-    for (const u of phoneUsers ?? []) if (u.push_token) tokens.push(u.push_token);
+  if (sosEvent.target_contact_id) {
+    const { data: contact } = await supabaseAdmin
+      .from('trusted_contacts')
+      .select('id, phone')
+      .eq('id', sosEvent.target_contact_id)
+      .maybeSingle();
+    if (contact?.phone) {
+      await sendSms(contact.phone, message);
+      notified.push(contact.id);
+    }
   }
 
-  if (tokens.length) {
-    const res = await fetch('https://exp.host/--/api/v2/push/send', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(
-        [...new Set(tokens)].map((to) => ({
-          to,
-          title: `🚨 SOS ALERT from ${user?.full_name ?? 'a student'}`,
-          body: 'Tap to see their live location immediately.',
-          data: {
-            type: 'sos',
-            eventId: sos.id,
-            userId: sos.user_id,
-            lat: String(sos.lat ?? ''),
-            lng: String(sos.lng ?? ''),
-          },
-          sound: 'default',
-          priority: 'high',
-        })),
-      ),
-    });
-    if (!res.ok) console.error('Expo push send failed', res.status, await res.text());
+  if (sosEvent.notify_police) {
+    const policePhone = Deno.env.get('CAMPUS_SECURITY_PHONE');
+    if (policePhone) await sendSms(policePhone, `[POLICE ALERT] ${message}`);
   }
 
-  await supabase
-    .from('sos_events')
-    .update({ notified_contact_ids: contactIds })
-    .eq('id', sos.id);
+  if (sosEvent.notify_hospital) {
+    const hospitalPhone = Deno.env.get('HOSPITAL_PHONE');
+    if (hospitalPhone) await sendSms(hospitalPhone, `[HOSPITAL ALERT] ${message}`);
+  }
 
-  return new Response(JSON.stringify({ notified: contactIds.length }), {
-    headers: { ...corsHeaders(), 'Content-Type': 'application/json' },
+  await supabaseAdmin.from('sos_events').update({ notified_contact_ids: notified }).eq('id', sosEvent.id);
+
+  return new Response(JSON.stringify({ notified: notified.length, police: sosEvent.notify_police, hospital: sosEvent.notify_hospital }), {
+    headers: { 'Content-Type': 'application/json' },
   });
 });

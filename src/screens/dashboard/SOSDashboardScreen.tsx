@@ -7,8 +7,13 @@ import SOSButton from '../../components/SOSButton';
 import StatusBadge from '../../components/StatusBadge';
 import QuickActionGrid from '../../components/QuickActionGrid';
 import Card from '../../components/ui/Card';
+import Chip from '../../components/ui/Chip';
 import { AppUser } from '../../types/user';
 import { colors, spacing, typography } from '../../theme';
+
+type Contact = { id: string; name: string; phone: string; is_primary: boolean };
+
+const INCIDENT_TYPES = ['General', 'Harassment', 'Stalking', 'Unsafe Area', 'Other'];
 
 function toAppUser(row: Record<string, unknown>): AppUser {
   return {
@@ -43,6 +48,11 @@ function timeAgo(iso: unknown): string {
 
 export default function SOSDashboardScreen({ navigation }: any) {
   const [profile, setProfile] = useState<AppUser | null>(null);
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [selectedContactId, setSelectedContactId] = useState<string | null>(null);
+  const [incidentType, setIncidentType] = useState('General');
+  const [notifyPolice, setNotifyPolice] = useState(false);
+  const [notifyHospital, setNotifyHospital] = useState(false);
 
   useEffect(() => {
     let channel: RealtimeChannel | null = null;
@@ -52,8 +62,6 @@ export default function SOSDashboardScreen({ navigation }: any) {
       const { data: sessionData } = await supabase.auth.getSession();
       const uid = sessionData.session?.user.id;
       if (!uid || !active) return;
-      // Live subscription — reflects real-time status/location changes from the
-      // 60s heartbeat and any Edge Function updates (e.g. offline-suspected).
       channel = supabase
         .channel(`user-${uid}`)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'users', filter: `id=eq.${uid}` }, (payload) => {
@@ -64,6 +72,18 @@ export default function SOSDashboardScreen({ navigation }: any) {
 
       const { data } = await supabase.from('users').select('*').eq('id', uid).maybeSingle();
       if (active && data) setProfile(toAppUser(data));
+
+      const { data: contactRows } = await supabase
+        .from('trusted_contacts')
+        .select('id, name, phone, is_primary')
+        .eq('user_id', uid)
+        .order('added_at', { ascending: false });
+      if (active && contactRows) {
+        setContacts(contactRows as Contact[]);
+        const primary = contactRows.find((c: any) => c.is_primary);
+        if (primary) setSelectedContactId(primary.id);
+        else if (contactRows.length === 1) setSelectedContactId(contactRows[0].id);
+      }
     };
     load();
 
@@ -74,6 +94,7 @@ export default function SOSDashboardScreen({ navigation }: any) {
   }, []);
 
   const firstName = profile?.fullName?.split(' ')[0] || 'there';
+  const selectedContact = contacts.find((c) => c.id === selectedContactId);
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
@@ -87,9 +108,42 @@ export default function SOSDashboardScreen({ navigation }: any) {
 
       <Card style={styles.sosCard} elevated={false}>
         <Text style={styles.sosCardTitle}>In danger right now?</Text>
-        <Text style={styles.sosCardBody}>Hold the button below. Your live location and an alert go straight to your trusted contacts and campus security.</Text>
+        <Text style={styles.sosCardBody}>
+          {selectedContact ? `Sends automatically to ${selectedContact.name}. Add police/hospital below if needed.` : 'Add a trusted contact in Settings to use SOS.'}
+        </Text>
+
+        {contacts.length > 1 && (
+          <>
+            <Text style={styles.pickerLabel}>Send to</Text>
+            <View style={styles.chipRow}>
+              {contacts.map((c) => (
+                <Chip key={c.id} label={c.is_primary ? `${c.name} ★` : c.name} active={selectedContactId === c.id} onPress={() => setSelectedContactId(c.id)} />
+              ))}
+            </View>
+          </>
+        )}
+
+        <Text style={styles.pickerLabel}>Incident type</Text>
+        <View style={styles.chipRow}>
+          {INCIDENT_TYPES.map((t) => (
+            <Chip key={t} label={t} active={incidentType === t} onPress={() => setIncidentType(t)} />
+          ))}
+        </View>
+
+        <Text style={styles.pickerLabel}>Also alert (optional)</Text>
+        <View style={styles.chipRow}>
+          <Chip label="Campus Police" active={notifyPolice} onPress={() => setNotifyPolice((v) => !v)} />
+          <Chip label="Hospital" active={notifyHospital} onPress={() => setNotifyHospital((v) => !v)} />
+        </View>
+
         <View style={styles.sosWrap}>
-          <SOSButton />
+          <SOSButton
+            contact={selectedContact ? { id: selectedContact.id, name: selectedContact.name, phone: selectedContact.phone } : null}
+            incidentType={incidentType}
+            userFullName={profile?.fullName ?? 'A user'}
+            notifyPolice={notifyPolice}
+            notifyHospital={notifyHospital}
+          />
         </View>
       </Card>
 
@@ -146,8 +200,10 @@ const styles = StyleSheet.create({
   greeting: { ...typography.h1, marginBottom: 2 },
   sosCard: { backgroundColor: colors.ink, alignItems: 'center', paddingVertical: spacing.xxl, marginBottom: spacing.xxl },
   sosCardTitle: { color: colors.white, fontSize: 17, fontWeight: '800', marginBottom: 6 },
-  sosCardBody: { color: colors.ink300, fontSize: 13, textAlign: 'center', lineHeight: 19, marginBottom: spacing.xl, paddingHorizontal: spacing.md },
-  sosWrap: { alignItems: 'center' },
+  sosCardBody: { color: colors.ink300, fontSize: 13, textAlign: 'center', lineHeight: 19, marginBottom: spacing.lg, paddingHorizontal: spacing.md },
+  pickerLabel: { color: colors.ink300, fontSize: 11, fontWeight: '700', textTransform: 'uppercase', alignSelf: 'flex-start', marginBottom: spacing.sm, marginTop: spacing.sm },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md, alignSelf: 'stretch' },
+  sosWrap: { alignItems: 'center', marginTop: spacing.md },
   sectionTitle: { ...typography.overline, marginBottom: spacing.md, marginTop: spacing.xl },
   toolRow: { flexDirection: 'row', alignItems: 'center' },
 });

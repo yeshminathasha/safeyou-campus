@@ -13,7 +13,7 @@ import { colors, radius, shadow, spacing, typography } from '../../theme';
 
 type Contact = { id: string; name: string; relationship: string; linked_uid: string | null };
 
-const PING_INTERVAL_MS = 20000; // 20s — frequent enough to feel "live", light on battery/DB writes
+const PING_INTERVAL_MS = 20000;
 
 export default function WalkWithMeScreen({ navigation }: any) {
   const [destination, setDestination] = useState('');
@@ -27,9 +27,6 @@ export default function WalkWithMeScreen({ navigation }: any) {
     getMyTrustedContacts().then(setContacts).catch(() => {});
   }, []);
 
-  // Live-tracking loop: only runs while a journey is active. Writes a
-  // breadcrumb + updates last-known position every PING_INTERVAL_MS so
-  // anyone viewing this journey (JourneyViewerScreen) sees it move.
   useEffect(() => {
     if (!activeJourneyId) return;
 
@@ -68,8 +65,6 @@ export default function WalkWithMeScreen({ navigation }: any) {
       const granted = await ensureLocationPermission();
       if (!granted) return;
       const loc = await Location.getCurrentPositionAsync({});
-      // In production, resolve `destination` text to real coordinates via a
-      // Places Autocomplete API before calling startJourney.
       const id = await startJourney(
         destination,
         { lat: loc.coords.latitude + 0.01, lng: loc.coords.longitude + 0.01 },

@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, FlatList, StyleSheet, Alert } from 'react-native';
+import { View, Text, FlatList, StyleSheet, Alert, Pressable } from 'react-native';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { Ionicons } from '@expo/vector-icons';
 import supabase from '../../config/supabase';
-import { addTrustedContact, toggleAutoShare, removeTrustedContact } from '../../services/contactService';
+import { addTrustedContact, toggleAutoShare, removeTrustedContact, setPrimaryContact } from '../../services/contactService';
 import ContactCard from '../../components/ContactCard';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
@@ -13,22 +14,23 @@ import { TrustedContact } from '../../types/contact';
 import { isValidPhone } from '../../utils/validators';
 import { colors, spacing, typography } from '../../theme';
 
-function toTrustedContact(row: Record<string, unknown>): TrustedContact {
+function toTrustedContact(row: Record<string, unknown>): TrustedContact & { isPrimary: boolean } {
   return {
     id: String(row.id),
     name: String(row.name ?? ''),
     phone: String(row.phone ?? ''),
     relationship: String(row.relationship ?? ''),
     autoShare: Boolean(row.auto_share),
-    status: (row.status as TrustedContact['status']) ?? 'pending',
+    status: (row.status as TrustedContact['status']) ?? 'verified',
     isSystemContact: Boolean(row.is_system_contact),
+    isPrimary: Boolean(row.is_primary),
   };
 }
 
 const MAX_CONTACTS = 5;
 
 export default function TrustedContactsScreen({ navigation }: any) {
-  const [contacts, setContacts] = useState<TrustedContact[]>([]);
+  const [contacts, setContacts] = useState<(TrustedContact & { isPrimary: boolean })[]>([]);
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [relationship, setRelationship] = useState('');
@@ -50,19 +52,12 @@ export default function TrustedContactsScreen({ navigation }: any) {
             setContacts((prev) => prev.filter((c) => c.id !== removedId));
           } else {
             const row = toTrustedContact(payload.new as Record<string, unknown>);
-            setContacts((prev) => {
-              const rest = prev.filter((c) => c.id !== row.id);
-              return [row, ...rest];
-            });
+            setContacts((prev) => [row, ...prev.filter((c) => c.id !== row.id)].map((c) => (c.id === row.id ? row : { ...c, isPrimary: row.isPrimary ? false : c.isPrimary })));
           }
         })
         .subscribe();
 
-      const { data } = await supabase
-        .from('trusted_contacts')
-        .select('*')
-        .eq('user_id', uid)
-        .order('added_at', { ascending: false });
+      const { data } = await supabase.from('trusted_contacts').select('*').eq('user_id', uid).order('added_at', { ascending: false });
       if (active && data) setContacts(data.map(toTrustedContact));
     };
     load();
@@ -89,12 +84,7 @@ export default function TrustedContactsScreen({ navigation }: any) {
     setAdding(true);
     try {
       const inserted = await addTrustedContact(name, phone, relationship || 'Contact');
-      // Update the list immediately — don't rely solely on the Realtime
-      // channel firing, in case the table isn't in the realtime publication.
-      setContacts((prev) => {
-        const rest = prev.filter((c) => c.id !== String(inserted.id));
-        return [toTrustedContact(inserted), ...rest];
-      });
+      setContacts((prev) => [toTrustedContact(inserted), ...prev.filter((c) => c.id !== String(inserted.id))]);
       setName('');
       setPhone('');
       setRelationship('');
@@ -105,6 +95,15 @@ export default function TrustedContactsScreen({ navigation }: any) {
     }
   };
 
+  const handleSetPrimary = async (id: string) => {
+    setContacts((prev) => prev.map((c) => ({ ...c, isPrimary: c.id === id }))); // optimistic
+    try {
+      await setPrimaryContact(id);
+    } catch (err: any) {
+      Alert.alert('Could not set primary contact', err.message);
+    }
+  };
+
   const handleRemove = (id: string, contactName: string) => {
     Alert.alert('Remove contact?', `${contactName} will stop receiving your SOS and journey alerts.`, [
       { text: 'Cancel', style: 'cancel' },
@@ -112,7 +111,7 @@ export default function TrustedContactsScreen({ navigation }: any) {
         text: 'Remove',
         style: 'destructive',
         onPress: async () => {
-          setContacts((prev) => prev.filter((c) => c.id !== id)); // optimistic
+          setContacts((prev) => prev.filter((c) => c.id !== id));
           try {
             await removeTrustedContact(id);
           } catch (err: any) {
@@ -144,11 +143,14 @@ export default function TrustedContactsScreen({ navigation }: any) {
         </View>
       }
       renderItem={({ item }) => (
-        <ContactCard
-          contact={item}
-          onToggleAutoShare={(v) => toggleAutoShare(item.id, v)}
-          onRemove={() => handleRemove(item.id, item.name)}
-        />
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <ContactCard contact={item} onToggleAutoShare={(v) => toggleAutoShare(item.id, v)} onRemove={() => handleRemove(item.id, item.name)} />
+          </View>
+          <Pressable onPress={() => handleSetPrimary(item.id)} hitSlop={8} style={styles.starBtn}>
+            <Ionicons name={item.isPrimary ? 'star' : 'star-outline'} size={20} color={item.isPrimary ? colors.warning : colors.ink300} />
+          </Pressable>
+        </View>
       )}
       ListEmptyComponent={<EmptyState icon="people-outline" title="No trusted contacts yet" body="Add the people you want notified during an SOS or a missed check-in." />}
     />
@@ -158,4 +160,6 @@ export default function TrustedContactsScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
   formTitle: { ...typography.bodyStrong, marginBottom: spacing.lg },
+  row: { flexDirection: 'row', alignItems: 'flex-start' },
+  starBtn: { padding: spacing.sm, marginTop: spacing.xs },
 });

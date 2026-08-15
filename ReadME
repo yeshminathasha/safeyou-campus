@@ -1,0 +1,252 @@
+# SafeYou-Campus
+
+A campus safety app: SOS emergency alerts to a chosen trusted contact (online or via SMS
+offline), live "Walk With Me" journey sharing, trusted contacts, automatic offline detection,
+incident reporting with a clustered risk heatmap, and downloadable report records.
+
+**This is a real, working app — no mock data.** Every screen reads and writes a real Supabase
+Postgres database, real Supabase Auth sessions, real Supabase Storage, real serverless Edge
+Functions, and real SMS/email delivery.
+
+---
+
+## Languages & tech stack
+
+| Layer | Technology |
+|---|---|
+| Frontend language | TypeScript |
+| Frontend framework | React Native via Expo (SDK 54) |
+| Navigation | React Navigation (bottom tabs + native stacks) |
+| State management | Zustand |
+| Backend language | TypeScript, running on Deno (Supabase Edge Functions) |
+| Database | PostgreSQL (managed by Supabase) |
+| Database query language | SQL (migrations + RLS policies) |
+| Authentication | Supabase Auth (JWT-based) |
+| File storage | Supabase Storage |
+| Realtime sync | Supabase Realtime (`postgres_changes` over websockets) |
+| Maps | `react-native-maps` |
+| SMS / offline alerts | Notify.lk (production) / Resend email or Textbelt (free testing) — pluggable |
+| Native SMS composer | `expo-sms` |
+| Connectivity detection | `@react-native-community/netinfo` |
+| Contact book import | `expo-contacts` |
+| File export/share | `expo-file-system` + `expo-sharing` |
+| Background location | `expo-location` + `expo-task-manager` |
+| Push notifications | Expo Notifications |
+| Build & distribution | EAS (Expo Application Services) |
+| Package manager | npm |
+
+**There is no separate backend server.** Supabase is the entire backend — Postgres, Auth,
+Storage, Realtime, and serverless functions all in one managed platform. You write SQL and
+Deno TypeScript, not a Node/Express API.
+
+---
+
+## Database
+
+**PostgreSQL**, hosted and managed by Supabase (no server to run yourself). 7 tables, all with
+Row Level Security enabled:
+
+| Table | Purpose |
+|---|---|
+| `users` | Profile, live safety status, notification/location preferences |
+| `trusted_contacts` | Up to 5 people per user; one can be marked `is_primary` for auto-select on SOS |
+| `journeys` | Walk With Me sessions — start/end, destination, live position, shared contact IDs |
+| `journey_pings` | Location history breadcrumbs for an active journey |
+| `sos_events` | One row per SOS trigger — location, `target_contact_id`, `incident_type`, police/hospital flags |
+| `incidents` | Submitted reports — type, description, location, evidence, `reporter_id` |
+| `risk_zones` | Auto-generated ~300m grid zones with `risk_score`, `incident_count`, `type_breakdown` |
+
+**Storage buckets:** `incident-evidence` (private, signed URLs), `profile-photos` (private,
+owner-scoped).
+
+**Extensions used:** `pgcrypto` (UUID generation), `pg_net` (HTTP calls from SQL triggers),
+`pg_cron` (scheduled offline-detection checks).
+
+Full schema: `supabase/migrations/*.sql`, or the consolidated paste-ready
+`safeyou-campus-database-setup.sql`.
+
+---
+
+## Authentication
+
+Real **Supabase Auth**, JWT-based — not custom or mocked.
+
+- Sign up / log in / log out issue and manage real signed JWTs with refresh tokens.
+- Sessions persist on-device (`AsyncStorage`) and silently refresh.
+- A Postgres trigger (`on_auth_user_created`) guarantees a `public.users` profile row exists
+  the instant someone signs up, independent of client-side timing or email confirmation
+  settings.
+- Row Level Security policies decode `auth.uid()` from the JWT server-side to control exactly
+  who can read/write each row.
+
+---
+
+## Backend logic — Edge Functions (Deno, TypeScript)
+
+| Function | Trigger | Does |
+|---|---|---|
+| `sos-fanout` | DB webhook on `sos_events` insert (via `pg_net`) | SMS's the selected trusted contact, plus optional campus police/hospital numbers |
+| `incident-moderation` | DB webhook on `incidents` insert | Buckets the incident into a grid zone, updates heatmap `risk_score`/`type_breakdown` |
+| `offline-detection` | `pg_cron`, every 2 minutes | Flags stale users (no heartbeat) offline, SMS's their trusted contacts with last location/time — respects each user's own notification toggle |
+| `account-deletion` | Called from the app's Delete Account screen | Cascade-deletes a user's data server-side |
+
+Shared helper: `supabase/functions/_shared/sms.ts` — provider-agnostic, switches between
+providers via the `SMS_PROVIDER` secret (`resend-test` for free testing, `notifylk` for real
+LK SMS delivery, `textbelt` as a last-resort free fallback).
+
+---
+
+## Where this is deployed / hosted
+
+**Backend:** Supabase's managed cloud — nothing to host yourself. Once your SQL migrations run
+and Edge Functions are deployed, the backend is live at your project's URL
+(`https://<your-project-ref>.supabase.co`).
+
+**Frontend:** built into installable app binaries via **EAS** (not deployed to a website —
+this is a mobile app):
+```powershell
+eas build --profile preview --platform android    # internal test build
+eas build --profile preview --platform ios
+eas build --profile production --platform all      # app store build
+eas submit --platform android
+eas submit --platform ios
+```
+
+**During development**, no build needed at all:
+```powershell
+npx expo start
+```
+Scan the QR with **Expo Go** — every code change appears instantly.
+
+> **Expo Go limitations to know about:** push notifications (remote) and full background
+> location don't work inside Expo Go as of SDK 53+ — Expo intentionally removed them from the
+> Expo Go client. Both work correctly in a real `eas build` development build. This shows up
+> as harmless `WARN` lines in your terminal, not errors — the rest of the app functions
+> normally in Expo Go.
+
+---
+
+## Environment variables
+
+`.env` (gitignored — never commit this):
+```
+EXPO_PUBLIC_SUPABASE_URL=https://<your-project-ref>.supabase.co
+EXPO_PUBLIC_SUPABASE_ANON_KEY=your-anon-public-key
+```
+Must be the bare project URL — no `/rest/v1` or any path appended.
+
+**Edge Function secrets** (server-side only, never in `.env`, set via `supabase secrets set`):
+```
+SMS_PROVIDER=notifylk            # or resend-test / textbelt for free testing
+NOTIFYLK_USER_ID=...
+NOTIFYLK_API_KEY=...
+RESEND_API_KEY=...               # if using resend-test
+TEST_ALERT_EMAIL=...             # if using resend-test
+CAMPUS_SECURITY_PHONE=+94...
+HOSPITAL_PHONE=+94...
+```
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are auto-injected into every Edge Function by
+Supabase automatically — never set these manually, and never put the service role key
+anywhere in the app's `.env`.
+
+---
+
+## How a new team member clones and runs this project
+
+### Prerequisites (install once)
+1. **Node.js ≥ 20.19** — [nodejs.org](https://nodejs.org)
+2. **Expo Go** app on a real phone (iOS App Store / Android Play Store) — a simulator won't
+   support location, camera, contacts, or SMS features properly
+3. **Supabase CLI** — on Windows via [Scoop](https://scoop.sh):
+   ```powershell
+   scoop bucket add supabase https://github.com/supabase/scoop-bucket.git
+   scoop install supabase
+   ```
+   (macOS/Linux: `brew install supabase/tap/supabase`)
+4. **VS Code** (recommended) with the TypeScript/React Native tooling built in
+
+### Clone and install
+```powershell
+git clone <repo-url>
+cd safeyou-campus
+npm install
+npx expo install --fix
+```
+
+### Connect to Supabase
+If you're joining an existing project (recommended for a team — one shared backend):
+```powershell
+copy .env.example .env
+```
+Fill in `.env` with the team's existing Supabase project URL + anon key (ask a teammate or
+check the shared project in the Supabase dashboard). Nothing else to set up — the schema,
+Edge Functions, and cron jobs are already live on that project.
+
+If setting up your **own** fresh Supabase project instead:
+1. Create a project at [supabase.com/dashboard](https://supabase.com/dashboard)
+2. **Database → Extensions** → enable `pgcrypto`, `pg_net`, `pg_cron`
+3. **Authentication → Providers → Email** → turn off "Confirm email" while testing
+4. **SQL Editor** → paste and run `safeyou-campus-database-setup.sql` (creates every table,
+   RLS policy, storage bucket, and webhook trigger)
+5. **SQL Editor** → run the `on_auth_user_created` trigger SQL
+6. Terminal:
+   ```powershell
+   supabase login
+   supabase link --project-ref your-project-ref
+   supabase functions deploy sos-fanout
+   supabase functions deploy incident-moderation
+   supabase functions deploy offline-detection
+   supabase functions deploy account-deletion
+   supabase secrets set SMS_PROVIDER=resend-test
+   supabase secrets set RESEND_API_KEY=your-key
+   supabase secrets set TEST_ALERT_EMAIL=your-email
+   ```
+7. **SQL Editor** → schedule the offline-detection cron job (see Troubleshooting table for the
+   exact SQL)
+8. Fill `.env` with this new project's URL + anon key
+
+### Run it
+```powershell
+npx expo start
+```
+Scan the QR code with Expo Go on your phone. First launch will prompt for location, camera,
+and contacts permissions as each feature is used — accept them to test the full app.
+
+### Making native permission changes
+If you edit `app.json` (permissions, icons, plugins), Expo Go picks some of it up on reload,
+but for full accuracy — and always before a real `eas build` — clear the cache:
+```powershell
+npx expo start -c
+```
+
+---
+
+## Known limitations / not yet built
+
+- Trusted contact **editing** isn't implemented (add/remove/toggle-autoshare/set-primary only).
+- A contact only becomes a live *in-app viewer* of a shared Walk With Me journey if their
+  phone number is matched to a registered account (`trusted_contacts.linked_uid`) — automatic
+  phone-to-account matching isn't built yet.
+- Walk With Me's `destination` is free-text, not resolved to real coordinates — production use
+  needs a Places Autocomplete integration.
+- Offline SOS SMS (when the phone itself has no internet) requires the user to tap Send in the
+  native Messages composer — no app on iOS or Android can send SMS silently without that
+  confirmation; this is a platform restriction, not a limitation of this app.
+- Push notifications and full background location don't function inside Expo Go (SDK 53+
+  removed them) — both require a real `eas build` development or production build.
+
+---
+
+## Troubleshooting quick reference
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| "One of the NSLocation*UsageDescription keys must be present" | Missing iOS permission strings in `app.json` | Add `NSLocationWhenInUseUsageDescription` + `NSLocationAlwaysAndWhenInUseUsageDescription` under `expo.ios.infoPlist`, then `npx expo start -c` |
+| SOS/offline alert worked once, then silently stopped | `SMS_PROVIDER` still on the free shared Textbelt key (1 SMS/day global quota) | `supabase secrets set SMS_PROVIDER=resend-test` (or `notifylk` for production), redeploy functions |
+| Offline detection never fires for anyone | `pg_cron` job never scheduled on this project | Run `select * from cron.job where jobname = 'safeyou-offline-detection';` — if empty, re-run the `cron.schedule(...)` SQL |
+| FK violation on `trusted_contacts`/`journeys` insert | No `public.users` row for this auth account | Run the `on_auth_user_created` trigger + backfill query |
+| "Bad hostname" on SOS/Report | Webhook trigger function has a placeholder project ref | Re-run the trigger SQL with the real project ref |
+| Report doesn't show in My Reports | Submitted anonymously with `reporter_id` set to null | `incidentService.ts` should always set `reporter_id`; `is_anonymous` is display-only |
+| Metro error "Importing native-only module... on web" | A screen imports `react-native-maps` and is being bundled for web | If you don't need web at all, delete any `.native.tsx`/plain `.tsx` split and keep one plain file per screen |
+| `expo-doctor` fails "app config not synced" | Local `android`/`ios` folders exist alongside `app.json` | `Remove-Item -Recurse -Force android, ios` — EAS regenerates them from `app.json` every cloud build |
+| VS Code shows "Cannot find name 'Deno'" in `supabase/functions/*.ts` | Editor-only — Node's TS checker doesn't know the Deno runtime | Harmless; `supabase functions deploy` uses Deno's own compiler. Add a `global.d.ts` ambient declaration file to silence it if it bothers you |
