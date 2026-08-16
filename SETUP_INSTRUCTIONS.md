@@ -119,3 +119,19 @@ Every file in `src/` and `backend/src/` above already contains complete, working
 this scaffold is not a stub. For the reasoning behind each piece (data model, security rules
 explanation, background-location caveats on iOS, etc.), see **SafeYou-Campus-Full-Guide.md**,
 the companion document with full explanations for every step.
+
+npm install -g supabase
+supabase login
+cd safeyou-campus
+supabase link --project-ref <your-project-ref>
+```
+```bash
+cd safeyou-campus
+npm install
+npx expo install --fix   # double-checks every expo-* package matches SDK 54
+cp .env.example .env
+# paste your real Supabase URL + anon key into .env:
+#   SUPABASE_URL=https://<your-project-ref>.supabase.co
+#   SUPABASE_ANON_KEY=<your anon/public key>
+npx expo start
+```
