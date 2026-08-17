@@ -52,7 +52,13 @@
       "expo-asset",
       "expo-font",
       "expo-background-task",
-      "expo-audio"
+      "expo-audio",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "SafeYou-Campus needs contact access so you can import trusted contacts from your phone book."
+        }
+      ]
     ]
   }
 }

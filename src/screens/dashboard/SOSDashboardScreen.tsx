@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, StyleSheet, SafeAreaView } from 'react-native';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import supabase from '../../config/supabase';
 import SOSButton from '../../components/SOSButton';
 import StatusBadge from '../../components/StatusBadge';
 import QuickActionGrid from '../../components/QuickActionGrid';
 import { AppUser } from '../../types/user';
+import { colors, radii, spacing } from '../../theme/colors';
 
 function toAppUser(row: Record<string, unknown>): AppUser {
   return {
@@ -24,6 +25,8 @@ function toAppUser(row: Record<string, unknown>): AppUser {
         : undefined,
     silentAlertMode: Boolean(row.silent_alert_mode),
     autoSosOnFall: Boolean(row.auto_sos_on_fall),
+    biometricEnabled: Boolean(row.biometric_enabled),
+    defaultAnonymous: Boolean(row.default_anonymous),
     hasOnboarded: Boolean(row.has_onboarded),
     pushToken: row.push_token ? String(row.push_token) : undefined,
   };
@@ -62,33 +65,51 @@ export default function SOSDashboardScreen({ navigation }: any) {
   }, []);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: 20 }}>
-      <View style={styles.header}>
-        <Text style={styles.appName}>SafeYou-Campus</Text>
-        {profile && <StatusBadge status={profile.currentStatus} />}
-      </View>
+    <SafeAreaView style={styles.safe}>
+      <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.appName}>SafeYou-Campus</Text>
+            <Text style={styles.welcome}>{profile ? `Hi, ${profile.fullName.split(' ')[0] || 'there'}` : 'Welcome back'}</Text>
+          </View>
+          {profile && <StatusBadge status={profile.currentStatus} />}
+        </View>
 
-      <View style={styles.sosWrap}>
-        <SOSButton />
-      </View>
+        <View style={styles.sosCard}>
+          <SOSButton />
+          <Text style={styles.sosHint}>Press and hold for 3 seconds in an emergency</Text>
+        </View>
 
-      <Text style={styles.sectionTitle}>Quick Emergency Contacts</Text>
-      <QuickActionGrid
-        actions={[
-          { label: 'Campus Security', icon: 'shield-checkmark', onPress: () => {} },
-          { label: 'Local Police', icon: 'call', onPress: () => {} },
-          { label: 'Contacts', icon: 'people', onPress: () => navigation.navigate('TrustedContacts') },
-          { label: 'Hospital', icon: 'medkit', onPress: () => {} },
-        ]}
-      />
-    </ScrollView>
+        <Text style={styles.sectionTitle}>Quick Help</Text>
+        <QuickActionGrid
+          actions={[
+            { label: 'Campus Security', icon: 'shield-checkmark', onPress: () => {} },
+            { label: 'Local Police', icon: 'call', onPress: () => {} },
+            { label: 'Contacts', icon: 'people', onPress: () => navigation.navigate('TrustedContacts') },
+            { label: 'Hospital', icon: 'medkit', onPress: () => {} },
+          ]}
+        />
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: 'white' },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 24 },
-  appName: { fontSize: 18, fontWeight: '700' },
-  sosWrap: { alignItems: 'center', marginBottom: 32 },
-  sectionTitle: { fontWeight: '600', fontSize: 13, color: '#64748B', marginBottom: 10, textTransform: 'uppercase' },
+  safe: { flex: 1, backgroundColor: colors.background },
+  container: { flex: 1, backgroundColor: colors.background },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: spacing.xl },
+  appName: { fontSize: 20, fontWeight: '800', color: colors.text },
+  welcome: { color: colors.textSecondary, fontSize: 13, marginTop: 2 },
+  sosCard: {
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: radii.xl,
+    alignItems: 'center',
+    paddingVertical: spacing.xxl,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.xxl,
+  },
+  sosHint: { color: colors.textMuted, fontSize: 12, marginTop: spacing.lg, textAlign: 'center' },
+  sectionTitle: { fontWeight: '700', fontSize: 13, color: colors.textMuted, marginBottom: spacing.md, textTransform: 'uppercase', letterSpacing: 0.5 },
 });

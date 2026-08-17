@@ -14,6 +14,8 @@ export interface AppUser {
   lastKnownLocation?: { lat: number; lng: number; accuracy: number };
   silentAlertMode: boolean;
   autoSosOnFall: boolean;
+  biometricEnabled: boolean;
+  defaultAnonymous: boolean;
   hasOnboarded: boolean;
   pushToken?: string;
 }

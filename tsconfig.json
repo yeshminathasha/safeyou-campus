@@ -4,5 +4,6 @@
     "strict": true,
     "baseUrl": ".",
     "paths": { "@/*": ["src/*"] }
-  }
+  },
+  "exclude": ["backend", "node_modules"]
 }
