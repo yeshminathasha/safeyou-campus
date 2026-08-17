@@ -1,19 +1,36 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { colors, radius, spacing } from '../theme/theme';
 
-export default function StatusBadge({ status }: { status: 'safe' | 'sos' | 'offline-suspected' }) {
-  const color = status === 'safe' ? '#16A34A' : status === 'sos' ? '#DC2626' : '#CA8A04';
-  const label = status === 'safe' ? 'Safe' : status === 'sos' ? 'SOS Active' : 'Checking in...';
+type Status = 'safe' | 'sos' | 'offline-suspected';
+
+const STATUS_CONFIG: Record<Status, { color: string; soft: string; label: string; icon: keyof typeof Ionicons.glyphMap }> = {
+  safe: { color: colors.green, soft: colors.greenSoft, label: 'Safe', icon: 'checkmark-circle' },
+  sos: { color: colors.red, soft: colors.redSoft, label: 'SOS Active', icon: 'warning' },
+  'offline-suspected': { color: colors.amber, soft: colors.amberSoft, label: 'Checking in…', icon: 'time' },
+};
+
+export default function StatusBadge({ status }: { status: Status }) {
+  const config = STATUS_CONFIG[status] ?? STATUS_CONFIG.safe;
+
   return (
-    <View style={[styles.badge, { backgroundColor: color + '22' }]}>
-      <View style={[styles.dot, { backgroundColor: color }]} />
-      <Text style={[styles.text, { color }]}>{label}</Text>
+    <View style={[styles.badge, { backgroundColor: config.soft }]}>
+      <Ionicons name={config.icon} size={14} color={config.color} />
+      <Text style={[styles.text, { color: config.color }]}>{config.label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  badge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20 },
-  dot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
-  text: { fontWeight: '600', fontSize: 13 },
+  badge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+    borderRadius: radius.full,
+    alignSelf: 'flex-start',
+  },
+  text: { fontWeight: '700', fontSize: 13 },
 });
