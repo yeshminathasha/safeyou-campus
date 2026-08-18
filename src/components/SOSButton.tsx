@@ -74,9 +74,9 @@ const styles = StyleSheet.create({
     borderColor: colors.redFaint,
   },
   button: {
-    width: SIZE - 24,
-    height: SIZE - 24,
-    borderRadius: (SIZE - 24) / 2,
+    width: SIZE - 25,
+    height: SIZE - 25,
+    borderRadius: (SIZE - 25) / 2,
     backgroundColor: colors.red,
     justifyContent: 'center',
     alignItems: 'center',

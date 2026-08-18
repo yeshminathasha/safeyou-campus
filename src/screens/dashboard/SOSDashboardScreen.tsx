@@ -175,9 +175,9 @@ const styles = StyleSheet.create({
   appName: { fontWeight: '700', fontSize: 16, color: colors.textPrimary },
   avatar: { width: 34, height: 34, borderRadius: 17 },
   avatarFallback: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: 19,
     backgroundColor: colors.surface,
     justifyContent: 'center',
     alignItems: 'center',
@@ -188,7 +188,7 @@ const styles = StyleSheet.create({
   settingsLabel: { fontSize: 12, color: colors.textSecondary, fontWeight: '600' },
   sosWrap: { alignItems: 'center', marginVertical: spacing.xl },
   mapCard: {
-    height: 160,
+    height: 170,
     borderRadius: radius.lg,
     overflow: 'hidden',
     backgroundColor: colors.surface,
