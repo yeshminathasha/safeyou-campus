@@ -43,7 +43,7 @@ export default function ReportIncidentScreen() {
         anonymous,
         mediaUris,
       );
-      Alert.alert('Report submitted', 'Campus security has been notified.');
+      Alert.alert('Report submitted', 'Your report has been recorded and will appear on the campus heatmap.');
       setDescription('');
       setMediaUris([]);
     } catch (err: any) {

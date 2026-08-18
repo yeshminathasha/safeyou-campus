@@ -14,6 +14,7 @@
         "UIBackgroundModes": ["location", "fetch", "remote-notification"],
         "NSLocationWhenInUseUsageDescription": "SafeYou-Campus needs your location to keep you safe during journeys and SOS alerts.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "SafeYou-Campus needs background location so trusted contacts can find you even if the app is closed.",
+        "NSLocationAlwaysUsageDescription": "SafeYou-Campus needs background location so trusted contacts can find you even if the app is closed.",
         "NSPhotoLibraryUsageDescription": "SafeYou-Campus needs photo access so you can attach evidence to an incident report.",
         "NSContactsUsageDescription": "SafeYou-Campus needs contacts access so you can quickly add trusted contacts from your phone book.",
         "ITSAppUsesNonExemptEncryption": false
@@ -49,7 +50,9 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "SafeYou-Campus needs your location to keep you safe."
+          "locationAlwaysAndWhenInUsePermission": "SafeYou-Campus needs your location to keep you safe.",
+          "locationAlwaysPermission": "SafeYou-Campus needs background location so trusted contacts can find you.",
+          "locationWhenInUsePermission": "SafeYou-Campus needs your location to keep you safe during journeys."
         }
       ],
       "expo-asset",

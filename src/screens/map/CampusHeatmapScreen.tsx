@@ -1,8 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, StyleSheet, Alert } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, StyleSheet, Alert, Pressable } from 'react-native';
 import MapView, { Circle } from 'react-native-maps';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import supabase from '../../config/supabase';
+import { ensureLocationPermission } from '../../utils/permissions';
 import { colors, radius, shadow, spacing, typography } from '../../theme';
 
 type Zone = {
@@ -28,11 +32,27 @@ function toZone(row: Record<string, unknown>): Zone {
 }
 
 export default function CampusHeatmapScreen() {
+  const insets = useSafeAreaInsets();
+  const mapRef = useRef<MapView>(null);
   const [zones, setZones] = useState<Zone[]>([]);
+  const hasFittedOnce = useRef(false);
 
   useEffect(() => {
     let channel: RealtimeChannel | null = null;
     let active = true;
+
+    const centerOnUser = async () => {
+      const granted = await ensureLocationPermission();
+      if (!granted) return;
+      const loc = await Location.getCurrentPositionAsync({});
+      mapRef.current?.animateToRegion({
+        latitude: loc.coords.latitude,
+        longitude: loc.coords.longitude,
+        latitudeDelta: 0.02,
+        longitudeDelta: 0.02,
+      }, 500);
+    };
+    centerOnUser();
 
     const load = async () => {
       channel = supabase
@@ -44,12 +64,30 @@ export default function CampusHeatmapScreen() {
           } else {
             const row = toZone(payload.new as Record<string, unknown>);
             setZones((prev) => [...prev.filter((z) => z.id !== row.id), row]);
+            // A new/updated zone just arrived live — snap the map to it so
+            // the user immediately sees the result of their own report.
+            mapRef.current?.animateToRegion({
+              latitude: row.centerLat,
+              longitude: row.centerLng,
+              latitudeDelta: 0.01,
+              longitudeDelta: 0.01,
+            }, 500);
           }
         })
         .subscribe();
 
       const { data } = await supabase.from('risk_zones').select('*');
-      if (active && data) setZones(data.map(toZone));
+      if (active && data) {
+        const loaded = data.map(toZone);
+        setZones(loaded);
+        if (loaded.length > 0 && !hasFittedOnce.current) {
+          hasFittedOnce.current = true;
+          mapRef.current?.fitToCoordinates(
+            loaded.map((z) => ({ latitude: z.centerLat, longitude: z.centerLng })),
+            { edgePadding: { top: 120, right: 60, bottom: 160, left: 60 }, animated: true },
+          );
+        }
+      }
     };
     load();
 
@@ -70,29 +108,49 @@ export default function CampusHeatmapScreen() {
     Alert.alert(`${level} Risk Area`, `${z.incidentCount} reported incident${z.incidentCount === 1 ? '' : 's'}\n\n${breakdown || 'No type breakdown yet'}`);
   };
 
+  const recenterOnUser = async () => {
+    const granted = await ensureLocationPermission();
+    if (!granted) return;
+    const loc = await Location.getCurrentPositionAsync({});
+    mapRef.current?.animateToRegion({
+      latitude: loc.coords.latitude,
+      longitude: loc.coords.longitude,
+      latitudeDelta: 0.02,
+      longitudeDelta: 0.02,
+    }, 500);
+  };
+
   return (
     <View style={{ flex: 1 }}>
-      <MapView style={{ flex: 1 }} initialRegion={{ latitude: 6.9271, longitude: 79.8612, latitudeDelta: 0.02, longitudeDelta: 0.02 }}>
+      <MapView
+        ref={mapRef}
+        style={{ flex: 1 }}
+        initialRegion={{ latitude: 6.9271, longitude: 79.8612, latitudeDelta: 0.02, longitudeDelta: 0.02 }}
+        showsUserLocation
+      >
         {zones.map((z) => {
-          const circleProps = {
-            key: z.id,
-            center: { latitude: z.centerLat, longitude: z.centerLng },
-            radius: z.radiusMeters,
-            fillColor: colorFor(z.riskScore),
-            strokeColor: 'transparent',
-            tappable: true,
-            onPress: () => showZoneDetail(z),
-          } as React.ComponentProps<typeof Circle>;
-          return <Circle {...circleProps} />;
-        })}
+  const circleProps = {
+    center: { latitude: z.centerLat, longitude: z.centerLng },
+    radius: z.radiusMeters,
+    fillColor: colorFor(z.riskScore),
+    strokeColor: 'transparent',
+    tappable: true,
+    onPress: () => showZoneDetail(z),
+  } as React.ComponentProps<typeof Circle>;
+  return <Circle key={z.id} {...circleProps} />;
+})}
       </MapView>
 
-      <View style={styles.titleBar}>
+      <View style={[styles.titleBar, { top: insets.top + 12 }]}>
         <Text style={typography.h3}>Campus Heatmap</Text>
         <Text style={typography.caption}>{zones.length} reported {zones.length === 1 ? 'zone' : 'zones'} · tap a zone for details</Text>
       </View>
 
-      <View style={styles.legend}>
+      <Pressable style={[styles.recenterBtn, { bottom: Math.max(insets.bottom + 12, 24) }]} onPress={recenterOnUser}>
+        <Ionicons name="locate" size={20} color={colors.ink} />
+      </Pressable>
+
+      <View style={[styles.legend, { bottom: Math.max(insets.bottom + 12, 24) }]}>
         <LegendRow color="rgba(22,163,74,0.9)" label="Low risk" />
         <LegendRow color="rgba(217,119,6,0.9)" label="Moderate" />
         <LegendRow color="rgba(220,38,38,0.9)" label="High risk" />
@@ -112,13 +170,19 @@ function LegendRow({ color, label }: { color: string; label: string }) {
 
 const styles = StyleSheet.create({
   titleBar: {
-    position: 'absolute', top: 56, left: 20, right: 20,
+    position: 'absolute', left: 20, right: 20,
     backgroundColor: colors.white, borderRadius: radius.lg,
     paddingVertical: spacing.md, paddingHorizontal: spacing.lg,
     ...shadow.floating,
   },
+  recenterBtn: {
+    position: 'absolute', right: 20,
+    width: 44, height: 44, borderRadius: 22,
+    backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center',
+    ...shadow.floating,
+  },
   legend: {
-    position: 'absolute', bottom: 30, left: 20,
+    position: 'absolute', left: 20,
     backgroundColor: colors.white, borderRadius: radius.lg,
     padding: spacing.md, gap: 6,
     ...shadow.floating,

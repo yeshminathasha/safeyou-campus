@@ -1,9 +1,11 @@
 import * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
+import Constants, { ExecutionEnvironment } from 'expo-constants';
 import supabase from '../config/supabase';
 
 export async function registerPushToken() {
   if (!Device.isDevice) return; // push tokens require a real device, not a simulator
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient) return; // Expo Go doesn't support push notifications in SDK 53+
 
   const { status: existing } = await Notifications.getPermissionsAsync();
   let finalStatus = existing;

@@ -1,45 +1,29 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, ScrollView, Alert } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import supabase from '../../config/supabase';
 import { logout } from '../../services/authService';
 import { stopLocationHeartbeat } from '../../services/locationService';
 import { AppUser } from '../../types/user';
+import { toAppUser } from '../../utils/userMapper';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
 import Card from '../../components/ui/Card';
 import ScreenHeader from '../../components/ui/ScreenHeader';
+import { SettingsStackParamList } from '../../navigation/types';
 import { colors, radius, spacing, typography } from '../../theme';
 
-function toAppUser(row: Record<string, unknown>): AppUser {
-  return {
-    uid: String(row.id),
-    fullName: String(row.full_name ?? ''),
-    studentId: String(row.student_id ?? ''),
-    university: String(row.university ?? ''),
-    email: String(row.email ?? ''),
-    phone: row.phone ? String(row.phone) : undefined,
-    verified: Boolean(row.verified),
-    currentStatus: (row.current_status as AppUser['currentStatus']) ?? 'safe',
-    lastActiveAt: row.last_active_at,
-    lastKnownLocation:
-      row.last_known_lat != null && row.last_known_lng != null
-        ? { lat: Number(row.last_known_lat), lng: Number(row.last_known_lng), accuracy: Number(row.last_known_accuracy ?? 0) }
-        : undefined,
-    silentAlertMode: Boolean(row.silent_alert_mode),
-    autoSosOnFall: Boolean(row.auto_sos_on_fall),
-    hasOnboarded: Boolean(row.has_onboarded),
-    pushToken: row.push_token ? String(row.push_token) : undefined,
-  };
-}
+type Props = NativeStackScreenProps<SettingsStackParamList, 'MyAccount'>;
 
 function initials(name: string) {
   const parts = name.trim().split(/\s+/);
   return (parts[0]?.[0] ?? '?').toUpperCase() + (parts[1]?.[0] ?? '').toUpperCase();
 }
 
-export default function MyAccountScreen({ navigation }: any) {
+export default function MyAccountScreen({ navigation }: Props) {
   const [profile, setProfile] = useState<AppUser | null>(null);
   const [fullName, setFullName] = useState('');
 
@@ -61,7 +45,11 @@ export default function MyAccountScreen({ navigation }: any) {
         })
         .subscribe();
 
-      const { data } = await supabase.from('users').select('*').eq('id', uid).maybeSingle();
+      const { data } = await supabase
+        .from('users')
+        .select('id, full_name, student_id, university, email, phone, verified, current_status, last_active_at, last_known_lat, last_known_lng, last_known_accuracy, silent_alert_mode, auto_sos_on_fall, has_onboarded, push_token')
+        .eq('id', uid)
+        .maybeSingle();
       if (active && data) {
         const p = toAppUser(data);
         setProfile(p);
@@ -91,7 +79,8 @@ export default function MyAccountScreen({ navigation }: any) {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
       <ScreenHeader title="My Account" onBack={() => navigation.goBack()} />
 
       {profile && (
@@ -132,7 +121,8 @@ export default function MyAccountScreen({ navigation }: any) {
           </View>
         </>
       )}
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 

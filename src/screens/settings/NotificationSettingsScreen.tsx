@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { View, Switch, StyleSheet, ScrollView } from 'react-native';
-import { Text } from 'react-native';
+import { View, Switch, StyleSheet, ScrollView, Text } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import supabase from '../../config/supabase';
 import Card from '../../components/ui/Card';
@@ -39,7 +39,8 @@ export default function NotificationSettingsScreen({ navigation }: any) {
   ];
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
       <ScreenHeader title="Notification Settings" onBack={() => navigation.goBack()} />
       <Card style={{ padding: 0 }}>
         {rows.map((r, i) => (
@@ -58,7 +59,8 @@ export default function NotificationSettingsScreen({ navigation }: any) {
           </View>
         ))}
       </Card>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 

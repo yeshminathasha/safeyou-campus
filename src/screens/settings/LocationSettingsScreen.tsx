@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import supabase from '../../config/supabase';
 import Card from '../../components/ui/Card';
@@ -35,7 +36,8 @@ export default function LocationSettingsScreen({ navigation }: any) {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
       <ScreenHeader title="Location Settings" subtitle="Controls the 60s background heartbeat" onBack={() => navigation.goBack()} />
       <View style={{ gap: spacing.sm }}>
         {OPTIONS.map((o) => (
@@ -52,7 +54,8 @@ export default function LocationSettingsScreen({ navigation }: any) {
           </Pressable>
         ))}
       </View>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 

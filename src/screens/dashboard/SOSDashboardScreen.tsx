@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, Text, ScrollView, StyleSheet, Pressable, Linking } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useFocusEffect } from '@react-navigation/native';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import supabase from '../../config/supabase';
 import SOSButton from '../../components/SOSButton';
@@ -54,44 +55,68 @@ export default function SOSDashboardScreen({ navigation }: any) {
   const [notifyPolice, setNotifyPolice] = useState(false);
   const [notifyHospital, setNotifyHospital] = useState(false);
 
-  useEffect(() => {
-    let channel: RealtimeChannel | null = null;
-    let active = true;
+  const loadContacts = useCallback(async (uid: string) => {
+    const { data: contactRows } = await supabase
+      .from('trusted_contacts')
+      .select('id, name, phone, is_primary')
+      .eq('user_id', uid)
+      .order('added_at', { ascending: false });
+    if (!contactRows) return;
 
-    const load = async () => {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const uid = sessionData.session?.user.id;
-      if (!uid || !active) return;
-      channel = supabase
-        .channel(`user-${uid}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'users', filter: `id=eq.${uid}` }, (payload) => {
-          if (payload.eventType === 'DELETE') return;
-          setProfile(toAppUser(payload.new as Record<string, unknown>));
-        })
-        .subscribe();
-
-      const { data } = await supabase.from('users').select('*').eq('id', uid).maybeSingle();
-      if (active && data) setProfile(toAppUser(data));
-
-      const { data: contactRows } = await supabase
-        .from('trusted_contacts')
-        .select('id, name, phone, is_primary')
-        .eq('user_id', uid)
-        .order('added_at', { ascending: false });
-      if (active && contactRows) {
-        setContacts(contactRows as Contact[]);
-        const primary = contactRows.find((c: any) => c.is_primary);
-        if (primary) setSelectedContactId(primary.id);
-        else if (contactRows.length === 1) setSelectedContactId(contactRows[0].id);
-      }
-    };
-    load();
-
-    return () => {
-      active = false;
-      if (channel) supabase.removeChannel(channel);
-    };
+    setContacts(contactRows as Contact[]);
+    setSelectedContactId((prev) => {
+      // Keep the current selection if it's still valid.
+      if (prev && contactRows.some((c) => c.id === prev)) return prev;
+      const primary = contactRows.find((c: any) => c.is_primary);
+      if (primary) return primary.id;
+      if (contactRows.length === 1) return contactRows[0].id;
+      return null;
+    });
   }, []);
+
+  // Runs every time this tab gains focus — e.g. after adding a contact in
+  // Settings and tapping back to Dashboard. Tab screens stay mounted in
+  // React Navigation, so a plain useEffect on mount only fires once ever.
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      let userChannel: RealtimeChannel | null = null;
+      let contactsChannel: RealtimeChannel | null = null;
+
+      const load = async () => {
+        const { data: sessionData } = await supabase.auth.getSession();
+        const uid = sessionData.session?.user.id;
+        if (!uid || !active) return;
+
+        const { data } = await supabase.from('users').select('*').eq('id', uid).maybeSingle();
+        if (active && data) setProfile(toAppUser(data));
+
+        await loadContacts(uid);
+
+        userChannel = supabase
+          .channel(`user-${uid}`)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'users', filter: `id=eq.${uid}` }, (payload) => {
+            if (payload.eventType === 'DELETE') return;
+            setProfile(toAppUser(payload.new as Record<string, unknown>));
+          })
+          .subscribe();
+
+        contactsChannel = supabase
+          .channel(`dashboard-contacts-${uid}`)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'trusted_contacts', filter: `user_id=eq.${uid}` }, () => {
+            loadContacts(uid);
+          })
+          .subscribe();
+      };
+      load();
+
+      return () => {
+        active = false;
+        if (userChannel) supabase.removeChannel(userChannel);
+        if (contactsChannel) supabase.removeChannel(contactsChannel);
+      };
+    }, [loadContacts]),
+  );
 
   const firstName = profile?.fullName?.split(' ')[0] || 'there';
   const selectedContact = contacts.find((c) => c.id === selectedContactId);

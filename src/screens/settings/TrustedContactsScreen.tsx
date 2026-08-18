@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, FlatList, StyleSheet, Alert, Pressable } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { Ionicons } from '@expo/vector-icons';
 import supabase from '../../config/supabase';
@@ -96,7 +97,14 @@ export default function TrustedContactsScreen({ navigation }: any) {
   };
 
   const handleSetPrimary = async (id: string) => {
-    setContacts((prev) => prev.map((c) => ({ ...c, isPrimary: c.id === id }))); // optimistic
+    setContacts((prev) => prev.map((c) => ({
+      ...c,
+      isPrimary: c.id === id,
+      // Setting a contact as primary also turns on auto-share for them —
+      // your default SOS contact should always be reachable. Other
+      // contacts' auto-share stays exactly as the user set it.
+      autoShare: c.id === id ? true : c.autoShare,
+    }))); // optimistic
     try {
       await setPrimaryContact(id);
     } catch (err: any) {
@@ -122,38 +130,53 @@ export default function TrustedContactsScreen({ navigation }: any) {
     ]);
   };
 
+  const handleBack = () => {
+    // Arriving here via the Dashboard's "Trusted Contacts" shortcut can
+    // leave this as the only screen in the Settings tab's stack, with
+    // nothing underneath to pop back to — goBack() would then silently
+    // do nothing. Navigating to SettingsHome explicitly always works,
+    // regardless of how this screen was reached.
+    if (navigation.canGoBack()) {
+      navigation.goBack();
+    } else {
+      navigation.navigate('SettingsHome');
+    }
+  };
+
   return (
-    <FlatList
-      style={styles.container}
-      contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}
-      data={contacts}
-      keyExtractor={(item) => item.id}
-      ListHeaderComponent={
-        <View style={{ marginBottom: spacing.xl }}>
-          <ScreenHeader title="Trusted Contacts" subtitle={`${contacts.length} of ${MAX_CONTACTS} added`} onBack={() => navigation.goBack()} />
-          <Card>
-            <Text style={styles.formTitle}>Add a contact</Text>
-            <Input placeholder="Name" value={name} onChangeText={setName} />
-            <Input placeholder="Phone (+94...)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
-            <Input placeholder="Relationship (e.g. Mom, Roommate)" value={relationship} onChangeText={setRelationship} style={{ marginBottom: 0 }} />
-            <View style={{ marginTop: spacing.lg }}>
-              <Button label={adding ? 'Adding…' : 'Add Contact'} onPress={handleAdd} loading={adding} variant="dark" />
-            </View>
-          </Card>
-        </View>
-      }
-      renderItem={({ item }) => (
-        <View style={styles.row}>
-          <View style={{ flex: 1 }}>
-            <ContactCard contact={item} onToggleAutoShare={(v) => toggleAutoShare(item.id, v)} onRemove={() => handleRemove(item.id, item.name)} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <FlatList
+        style={styles.container}
+        contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}
+        data={contacts}
+        keyExtractor={(item) => item.id}
+        ListHeaderComponent={
+          <View style={{ marginBottom: spacing.xl }}>
+            <ScreenHeader title="Trusted Contacts" subtitle={`${contacts.length} of ${MAX_CONTACTS} added`} onBack={handleBack} />
+            <Card>
+              <Text style={styles.formTitle}>Add a contact</Text>
+              <Input placeholder="Name" value={name} onChangeText={setName} />
+              <Input placeholder="Phone (+94...)" value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
+              <Input placeholder="Relationship (e.g. Mom, Roommate)" value={relationship} onChangeText={setRelationship} style={{ marginBottom: 0 }} />
+              <View style={{ marginTop: spacing.lg }}>
+                <Button label={adding ? 'Adding…' : 'Add Contact'} onPress={handleAdd} loading={adding} variant="dark" />
+              </View>
+            </Card>
           </View>
-          <Pressable onPress={() => handleSetPrimary(item.id)} hitSlop={8} style={styles.starBtn}>
-            <Ionicons name={item.isPrimary ? 'star' : 'star-outline'} size={20} color={item.isPrimary ? colors.warning : colors.ink300} />
-          </Pressable>
-        </View>
-      )}
-      ListEmptyComponent={<EmptyState icon="people-outline" title="No trusted contacts yet" body="Add the people you want notified during an SOS or a missed check-in." />}
-    />
+        }
+        renderItem={({ item }) => (
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <ContactCard contact={item} onToggleAutoShare={(v) => toggleAutoShare(item.id, v)} onRemove={() => handleRemove(item.id, item.name)} />
+            </View>
+            <Pressable onPress={() => handleSetPrimary(item.id)} hitSlop={8} style={styles.starBtn}>
+              <Ionicons name={item.isPrimary ? 'star' : 'star-outline'} size={20} color={item.isPrimary ? colors.warning : colors.ink300} />
+            </Pressable>
+          </View>
+        )}
+        ListEmptyComponent={<EmptyState icon="people-outline" title="No trusted contacts yet" body="Add the people you want notified during an SOS or a missed check-in." />}
+      />
+    </SafeAreaView>
   );
 }
 

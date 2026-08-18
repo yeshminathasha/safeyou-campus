@@ -1,12 +1,17 @@
 import React, { useState } from 'react';
 import { View, Text, Pressable, StyleSheet, Alert, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { login } from '../../services/authService';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
+import { AuthStackParamList } from '../../navigation/types';
 import { colors, spacing, typography } from '../../theme';
 
-export default function LoginScreen({ navigation }: any) {
+type Props = NativeStackScreenProps<AuthStackParamList, 'Login'>;
+
+export default function LoginScreen({ navigation }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -30,43 +35,45 @@ export default function LoginScreen({ navigation }: any) {
   };
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
-        <View style={styles.brandWrap}>
-          <View style={styles.logoBadge}>
-            <Ionicons name="shield-checkmark" size={28} color={colors.white} />
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.white }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.container} keyboardShouldPersistTaps="handled">
+          <View style={styles.brandWrap}>
+            <View style={styles.logoBadge}>
+              <Ionicons name="shield-checkmark" size={28} color={colors.white} />
+            </View>
+            <Text style={styles.brand}>SafeYou-Campus</Text>
           </View>
-          <Text style={styles.brand}>SafeYou-Campus</Text>
-        </View>
 
-        <Text style={typography.h1}>Welcome back</Text>
-        <Text style={[typography.body, { marginBottom: spacing.xxl }]}>Log in to keep your safety network active.</Text>
+          <Text style={typography.h1}>Welcome back</Text>
+          <Text style={[typography.body, { marginBottom: spacing.xxl }]}>Log in to keep your safety network active.</Text>
 
-        <Input
-          label="Email"
-          icon="mail-outline"
-          placeholder="you@university.edu"
-          autoCapitalize="none"
-          keyboardType="email-address"
-          value={email}
-          onChangeText={setEmail}
-        />
-        <Input
-          label="Password"
-          icon="lock-closed-outline"
-          placeholder="••••••••"
-          secureTextEntry
-          value={password}
-          onChangeText={setPassword}
-        />
+          <Input
+            label="Email"
+            icon="mail-outline"
+            placeholder="you@university.edu"
+            autoCapitalize="none"
+            keyboardType="email-address"
+            value={email}
+            onChangeText={setEmail}
+          />
+          <Input
+            label="Password"
+            icon="lock-closed-outline"
+            placeholder="••••••••"
+            secureTextEntry
+            value={password}
+            onChangeText={setPassword}
+          />
 
-        <Button label={loading ? 'Logging in…' : 'Log In'} onPress={handleLogin} loading={loading} style={{ marginTop: spacing.sm }} />
+          <Button label={loading ? 'Logging in…' : 'Log In'} onPress={handleLogin} loading={loading} style={{ marginTop: spacing.sm }} />
 
-        <Pressable onPress={() => navigation.navigate('Register')} style={{ marginTop: spacing.xxl }}>
-          <Text style={styles.link}>New here? <Text style={{ color: colors.primaryDark, fontWeight: '700' }}>Create an account</Text></Text>
-        </Pressable>
-      </ScrollView>
-    </KeyboardAvoidingView>
+          <Pressable onPress={() => navigation.navigate('Register')} style={{ marginTop: spacing.xxl }}>
+            <Text style={styles.link}>New here? <Text style={{ color: colors.primaryDark, fontWeight: '700' }}>Create an account</Text></Text>
+          </Pressable>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 

@@ -35,10 +35,10 @@ export async function signUp(
       university,
       email,
     }, { onConflict: 'id' });
-    if (upsertError) throw upsertError;
+    if (upsertError) console.warn('User row upsert failed (expected if email confirmation is required):', upsertError.message);
   }
 
-  return data.user;
+  return data;
 }
 
 export async function login(email: string, password: string) {

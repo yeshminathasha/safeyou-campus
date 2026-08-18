@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, Pressable, StyleSheet, ScrollView, Alert } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { logout } from '../../services/authService';
 import { stopLocationHeartbeat } from '../../services/locationService';
@@ -32,7 +33,8 @@ export default function SettingsHomeScreen({ navigation }: any) {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
       <Text style={typography.h1}>Settings</Text>
       <Text style={[typography.body, { marginBottom: spacing.xl }]}>Manage your safety network and preferences</Text>
 
@@ -56,7 +58,8 @@ export default function SettingsHomeScreen({ navigation }: any) {
       <Pressable onPress={() => navigation.navigate('DeleteAccount')} style={styles.deleteLink}>
         <Text style={styles.deleteLinkText}>Delete Account</Text>
       </Pressable>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 

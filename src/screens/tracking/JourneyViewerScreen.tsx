@@ -2,13 +2,18 @@ import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import MapView, { Marker, Polyline } from 'react-native-maps';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import supabase from '../../config/supabase';
+import { TrackingStackParamList } from '../../navigation/types';
 import { colors, radius, shadow, spacing, typography } from '../../theme';
 
+type Props = NativeStackScreenProps<TrackingStackParamList, 'JourneyViewer'>;
 type Ping = { lat: number; lng: number };
 
-export default function JourneyViewerScreen({ route, navigation }: any) {
-  const { journeyId, ownerName } = route.params as { journeyId: string; ownerName: string };
+export default function JourneyViewerScreen({ route, navigation }: Props) {
+  const insets = useSafeAreaInsets();
+  const { journeyId, ownerName } = route.params;
   const [current, setCurrent] = useState<Ping | null>(null);
   const [trail, setTrail] = useState<Ping[]>([]);
   const [status, setStatus] = useState<string>('active');
@@ -85,7 +90,7 @@ export default function JourneyViewerScreen({ route, navigation }: any) {
         )}
       </MapView>
 
-      <View style={styles.card}>
+      <View style={[styles.card, { top: insets.top + 12 }]}>
         <Text style={typography.h3}>{ownerName}</Text>
         <Text style={typography.caption}>
           {status === 'active' ? `Live · last update ${lastPingAt ? new Date(lastPingAt).toLocaleTimeString() : '—'}` : 'Journey ended'}
@@ -97,7 +102,7 @@ export default function JourneyViewerScreen({ route, navigation }: any) {
 
 const styles = StyleSheet.create({
   card: {
-    position: 'absolute', top: 60, left: 20, right: 20,
+    position: 'absolute', left: 20, right: 20,
     backgroundColor: colors.white, borderRadius: radius.lg,
     padding: spacing.lg,
     ...shadow.floating,

@@ -42,7 +42,10 @@ export async function setPrimaryContact(contactId: string) {
   const { error: clearError } = await supabase.from('trusted_contacts').update({ is_primary: false }).eq('user_id', uid);
   if (clearError) throw clearError;
 
-  const { error } = await supabase.from('trusted_contacts').update({ is_primary: true }).eq('id', contactId);
+  const { error } = await supabase
+    .from('trusted_contacts')
+    .update({ is_primary: true, auto_share: true })
+    .eq('id', contactId);
   if (error) throw error;
 }
 

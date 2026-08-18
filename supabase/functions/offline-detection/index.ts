@@ -20,11 +20,10 @@ Deno.serve(async () => {
   const staleThreshold = new Date(Date.now() - STALE_MINUTES * 60 * 1000).toISOString();
 
   const { data: staleUsers } = await supabaseAdmin
-    .from('users')
-    .select('id, full_name, last_active_at, last_known_lat, last_known_lng, current_status, notification_prefs')
-    .lt('last_active_at', staleThreshold)
-    .neq('current_status', 'offline-suspected');
-
+  .from('users')
+  .select('id, full_name, last_active_at, last_known_lat, last_known_lng, current_status, notification_prefs')
+  .or(`last_active_at.is.null,last_active_at.lt.${staleThreshold}`)
+  .neq('current_status', 'offline-suspected');
   let smsSentCount = 0;
 
   for (const user of staleUsers ?? []) {

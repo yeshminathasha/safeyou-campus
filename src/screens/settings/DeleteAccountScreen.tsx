@@ -1,14 +1,19 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Alert } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import supabase from '../../config/supabase';
 import { stopLocationHeartbeat } from '../../services/locationService';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import ScreenHeader from '../../components/ui/ScreenHeader';
+import { SettingsStackParamList } from '../../navigation/types';
 import { colors, radius, spacing, typography } from '../../theme';
 
-export default function DeleteAccountScreen({ navigation }: any) {
+type Props = NativeStackScreenProps<SettingsStackParamList, 'DeleteAccount'>;
+
+export default function DeleteAccountScreen({ navigation }: Props) {
   const [deleting, setDeleting] = useState(false);
 
   const handleDelete = async () => {
@@ -41,7 +46,8 @@ export default function DeleteAccountScreen({ navigation }: any) {
   };
 
   return (
-    <View style={styles.container}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={styles.container}>
       <ScreenHeader title="Delete Account" onBack={() => navigation.goBack()} />
       <Card style={styles.warningCard} elevated={false}>
         <Ionicons name="warning-outline" size={22} color={colors.danger} style={{ marginBottom: spacing.sm }} />
@@ -52,7 +58,8 @@ export default function DeleteAccountScreen({ navigation }: any) {
         </Text>
       </Card>
       <Button label={deleting ? 'Deleting…' : 'Delete My Account'} onPress={confirmDelete} loading={deleting} variant="danger" />
-    </View>
+      </View>
+    </SafeAreaView>
   );
 }
 

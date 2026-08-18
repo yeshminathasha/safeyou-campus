@@ -2,10 +2,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, StyleSheet, Animated, Easing, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { triggerSOS, SelectedContact } from '../services/sosService';
+import { useResponsive } from '../utils/responsive';
 import { colors, radius } from '../theme';
 
 const HOLD_MS = 3000;
-const SIZE = 208;
 
 export default function SOSButton({
   contact,
@@ -20,17 +20,22 @@ export default function SOSButton({
   notifyPolice: boolean;
   notifyHospital: boolean;
 }) {
+  const { sosButtonSize: SIZE } = useResponsive();
+  const iconSize = Math.round(SIZE * 0.183);
+
   const [holding, setHolding] = useState(false);
   const [sending, setSending] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const progress = useRef(new Animated.Value(0)).current;
-  const pulse = useRef(new Animated.Value(1)).current;
 
+  const timer  = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const progress = useRef(new Animated.Value(0)).current;
+
+  // Idle pulse — runs continuously while not holding/sending.
+  const pulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, { toValue: 1.12, duration: 1100, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-        Animated.timing(pulse, { toValue: 1, duration: 1100, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1,    duration: 1100, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
       ]),
     );
     loop.start();
@@ -67,28 +72,62 @@ export default function SOSButton({
     setHolding(false);
   };
 
-  const ringScale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] });
+  const ringScale   = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 1.18] });
   const ringOpacity = progress.interpolate({ inputRange: [0, 1], outputRange: [0, 0.35] });
 
+  // While holding we freeze the idle pulse at scale=1 by animating the
+  // pulse value to 1 immediately. This avoids mixing drivers.
+  useEffect(() => {
+    if (holding) {
+      Animated.timing(pulse, { toValue: 1, duration: 150, useNativeDriver: true }).start();
+    }
+  }, [holding, pulse]);
+
   return (
-    <Animated.View style={{ transform: [{ scale: holding ? 1 : pulse }] }}>
-      <Animated.View pointerEvents="none" style={[styles.ambientRing, { transform: [{ scale: ringScale }], opacity: ringOpacity }]} />
-      <Pressable onPressIn={startHold} onPressOut={cancelHold} disabled={sending} style={({ pressed }) => [styles.button, pressed && !holding && { transform: [{ scale: 0.98 }] }]}>
-        <Ionicons name={sending ? 'hourglass' : 'alert'} size={38} color={colors.white} style={{ marginBottom: 6 }} />
-        <Text style={styles.text}>{sending ? 'Sending SOS…' : holding ? 'Keep Holding…' : 'HOLD FOR SOS'}</Text>
-        <Text style={styles.subtext}>{sending ? 'Alerting contacts' : contact ? `To: ${contact.name}` : 'No contact selected'}</Text>
+    // Outer view — idle pulse animation (native driver ✓)
+    <Animated.View style={{ transform: [{ scale: pulse }] }}>
+      {/* Expanding ring during hold (non-native driver for radius interpolation) */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.ambientRing,
+          { transform: [{ scale: ringScale }], opacity: ringOpacity },
+        ]}
+      />
+      <Pressable
+        onPressIn={startHold}
+        onPressOut={cancelHold}
+        disabled={sending}
+        style={[styles.button, { width: SIZE, height: SIZE }]}
+      >
+        <Ionicons
+          name={sending ? 'hourglass' : 'alert'}
+          size={iconSize}
+          color={colors.white}
+          style={{ marginBottom: 6 }}
+        />
+        <Text style={styles.text}>
+          {sending ? 'Sending SOS…' : holding ? 'Keep Holding…' : 'HOLD FOR SOS'}
+        </Text>
+        <Text style={styles.subtext}>
+          {sending ? 'Alerting contacts' : contact ? `To: ${contact.name}` : 'No contact selected'}
+        </Text>
       </Pressable>
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  ambientRing: { position: 'absolute', top: -14, left: -14, right: -14, bottom: -14, borderRadius: radius.full, backgroundColor: colors.danger },
-  button: {
-    width: SIZE, height: SIZE, borderRadius: SIZE / 2, backgroundColor: colors.danger,
-    justifyContent: 'center', alignItems: 'center',
-    shadowColor: colors.danger, shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.35, shadowRadius: 20, elevation: 10,
+  ambientRing: {
+    position: 'absolute', top: -14, left: -14, right: -14, bottom: -14,
+    borderRadius: radius.full, backgroundColor: colors.danger,
   },
-  text: { color: colors.white, fontWeight: '800', fontSize: 17, letterSpacing: 0.3 },
+  button: {
+    borderRadius: radius.full, backgroundColor: colors.danger,
+    justifyContent: 'center', alignItems: 'center',
+    shadowColor: colors.danger, shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.35, shadowRadius: 20, elevation: 10,
+  },
+  text:    { color: colors.white, fontWeight: '800', fontSize: 17, letterSpacing: 0.3 },
   subtext: { color: '#FFD9D3', fontSize: 11, marginTop: 6, fontWeight: '600' },
 });

@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, Switch, StyleSheet, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import type { RealtimeChannel } from '@supabase/supabase-js';
+import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import supabase from '../../config/supabase';
 import Card from '../../components/ui/Card';
 import ScreenHeader from '../../components/ui/ScreenHeader';
+import { SettingsStackParamList } from '../../navigation/types';
 import { colors, spacing, typography } from '../../theme';
 
-export default function PrivacySecurityScreen({ navigation }: any) {
+type Props = NativeStackScreenProps<SettingsStackParamList, 'PrivacySecurity'>;
+
+export default function PrivacySecurityScreen({ navigation }: Props) {
   const [autoSosOnFall, setAutoSosOnFall] = useState(true);
   const [silentAlertMode, setSilentAlertMode] = useState(false);
   const [smartOfflineDetection, setSmartOfflineDetection] = useState(true);
@@ -30,10 +35,11 @@ export default function PrivacySecurityScreen({ navigation }: any) {
         })
         .subscribe();
 
-      const { data } = await supabase.from('users').select('*').eq('id', uid).maybeSingle();
+      const { data } = await supabase.from('users').select('auto_sos_on_fall, silent_alert_mode, smart_offline_detection').eq('id', uid).maybeSingle();
       if (active && data) {
         setAutoSosOnFall(Boolean(data.auto_sos_on_fall ?? true));
         setSilentAlertMode(Boolean(data.silent_alert_mode ?? false));
+        setSmartOfflineDetection(Boolean(data.smart_offline_detection ?? true));
       }
     };
     load();
@@ -48,16 +54,20 @@ export default function PrivacySecurityScreen({ navigation }: any) {
     const { data: sessionData } = await supabase.auth.getSession();
     const uid = sessionData.session?.user.id;
     if (!uid) return;
-    // smartOfflineDetection has no dedicated column in the users table — the
-    // toggle is kept client-side; autoSosOnFall/silentAlertMode persist below.
-    const columns: Record<string, string> = { autoSosOnFall: 'auto_sos_on_fall', silentAlertMode: 'silent_alert_mode' };
+    // Map camelCase field names to their actual DB column names.
+    const columns: Record<string, string> = {
+      autoSosOnFall: 'auto_sos_on_fall',
+      silentAlertMode: 'silent_alert_mode',
+      smartOfflineDetection: 'smart_offline_detection',
+    };
     const column = columns[field];
     if (!column) return;
     await supabase.from('users').update({ [column]: value }).eq('id', uid);
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
+      <ScrollView style={styles.container} contentContainerStyle={{ padding: spacing.xl, paddingBottom: spacing.huge }}>
       <ScreenHeader title="Privacy & Security" onBack={() => navigation.goBack()} />
 
       <Text style={styles.sectionTitle}>Safety Preferences</Text>
@@ -85,7 +95,8 @@ export default function PrivacySecurityScreen({ navigation }: any) {
           last
         />
       </Card>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 

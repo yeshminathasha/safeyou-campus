@@ -18,8 +18,26 @@ export default function RootNavigator() {
       setUser(session?.user ?? null);
 
       if (session?.user) {
-        const { data } = await supabase.from('users').select('has_onboarded').eq('id', session.user.id).maybeSingle();
-        setHasOnboarded(data?.has_onboarded ?? false);
+        // Retry up to 3 times with a 600ms delay between attempts.
+        // This handles the race condition where the on_auth_user_created DB
+        // trigger hasn't finished inserting the public.users row by the time
+        // the client reads it (common after delete + immediate re-register).
+        let onboarded = false;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (attempt > 0) {
+            await new Promise((resolve) => setTimeout(resolve, 600));
+          }
+          const { data } = await supabase
+            .from('users')
+            .select('has_onboarded')
+            .eq('id', session.user.id)
+            .maybeSingle();
+          if (data !== null) {
+            onboarded = data.has_onboarded ?? false;
+            break;
+          }
+        }
+        setHasOnboarded(onboarded);
 
         try {
           await startLocationHeartbeat();
