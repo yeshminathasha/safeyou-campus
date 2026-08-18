@@ -34,8 +34,6 @@ Copy each block below into the exact path shown, inside your `safeyou-campus/` p
 
 ---
 
-## 2. Design system used (matches the Figma exports)
-
 Sampled from `SOS Dashboard.png`, `Walk with me.png`, `Trusted contact management.png`, `My account.png`:
 
 | Token | Value | Used for |
