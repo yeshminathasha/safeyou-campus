@@ -94,8 +94,8 @@ export default function LoginScreen({ navigation }: any) {
 const styles = StyleSheet.create({
   container: { flexGrow: 1, padding: spacing.xxl, justifyContent: 'center', backgroundColor: colors.surface },
   logoRing: {
-    width: 72,
-    height: 72,
+    width: 62,
+    height: 62,
     borderRadius: 20,
     backgroundColor: colors.surfaceTint,
     justifyContent: 'center',
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xl,
     alignSelf: 'center',
   },
-  logo: { width: 40, height: 40 },
+  logo: { width: 50, height: 50 },
   title: { ...typography.h1, textAlign: 'center' },
   subtitle: { ...typography.bodyMuted, textAlign: 'center', marginTop: spacing.sm, marginBottom: spacing.xxl },
   field: {
